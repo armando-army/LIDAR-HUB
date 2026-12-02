@@ -538,7 +538,8 @@ function loadPatch() {
 
   blend.onTriggered = function (...args) {
     if (settings.effect === 'cables' && settings.distortion > 0) {
-      texture ??= new CGL.Texture(patch.cgl, {name:'Text Scroll Distort'});
+      // Canvas rows start at the top. The Cables blend expects a framebuffer texture.
+      texture ??= new CGL.Texture(patch.cgl, {name:'Text Scroll Distort', flip:false});
       texture.unpackAlpha = false;
       texture.initTexture(mask, CGL.Texture.FILTER_LINEAR);
       image.set(texture);
