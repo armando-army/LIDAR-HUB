@@ -6,12 +6,19 @@ const {chromium} = require('playwright-core');
   try {
     const page = await browser.newPage({viewport:{width:820,height:560}});
     const errors = [];
-    page.on('pageerror', error => errors.push(error.stack));
+    page.on('pageerror', error => { errors.push(error.stack); console.log('PAGE ERROR:', error.stack); });
     page.on('console', message => {
-      if (message.type() === 'error') console.log(message.text().slice(0, 600));
+      if (['warning','error'].includes(message.type())) console.log(message.type(), message.text().slice(0, 650));
     });
     await page.goto('http://127.0.0.1:8848/projects/text-scroll-distort/');
-    await page.waitForFunction(() => typeof fontRevision !== 'undefined' && fontRevision && projectionView.width > 500);
+    await page.waitForTimeout(2200);
+    console.log('App state', await page.evaluate(() => ({
+      status:document.getElementById('status').textContent,
+      projection:document.getElementById('projectionView').width,
+      patch:!!window.CABLES?.patch, frames:window.CABLES?.patch?.renderloop?.frameNum,
+      paint:typeof paint, font:typeof fontRevision === 'undefined' ? null : fontRevision
+    })));
+    await page.waitForFunction(() => typeof fontRevision !== 'undefined' && projectionView.width > 500, undefined, {timeout:5000});
     await page.waitForFunction(() => CABLES.patch.renderloop.frameNum > 5);
     const patchPixels = await page.evaluate(() => new Promise(resolve => {
       function check() {
