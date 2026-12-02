@@ -382,7 +382,7 @@ function createProjectionMapper(stage, storageKey) {
 }
 
 function createProjectionRenderer(output, mapper) {
- let gl, program, buffer, texture, position, uv, placement, backgroundColor, textColor, mirror, previousMesh;
+ let gl, program, buffer, texture, position, uv, placement, backgroundColor, textColor, mirror, visual, dimensions, glyphs, previousMesh;
  function init() {
   gl = output.getContext('webgl', {alpha:false, antialias:true});
   if (!gl) throw new Error('Mapping requiere WebGL.');
