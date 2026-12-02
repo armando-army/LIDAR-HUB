@@ -1,0 +1,72 @@
+name: Verify typography and Data Poetry
+on:
+  push:
+    branches: [text-scroll-type]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check fonts, storage and the animated WebGL mask
+        run: |
+          npm install --prefix "$RUNNER_TEMP/test-type" --no-audit --no-fund playwright-core
+          export NODE_PATH="$RUNNER_TEMP/test-type/node_modules"
+          python3 -m http.server 8848 --bind 127.0.0.1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8848/
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const {chromium}=require('playwright-core');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
+            try {
+              const page=await browser.newPage({viewport:{width:800,height:560}});
+              const errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('http://127.0.0.1:8848/projects/text-scroll-distort/');
+              await page.waitForFunction(()=>projectionView.width>=800);
+              const effects=page.locator('#effect');
+              const type=page.locator('#typeface');
+              assert.equal(await type.locator('option').count(),4);
+              assert.equal(await type.inputValue(),'plex');
+              await effects.selectOption('shuffle');
+              assert.equal(await type.inputValue(),'pixel');
+              assert.equal(await page.evaluate(async()=>{const fonts=await document.fonts.load('16px "Press Start 2P"', 'ÁÑ');return fonts.length===1 && fonts[0].status==='loaded' && geometry().font.includes('Press Start 2P');}),true);
+              await effects.selectOption('data');
+              assert.equal(await type.inputValue(),'sans');
+              await type.selectOption('serif');
+              await effects.selectOption('cables');
+              assert.equal(await type.inputValue(),'serif');
+              await page.reload();
+              await page.waitForFunction(()=>projectionView.width>=800);
+              assert.equal(await type.inputValue(),'serif');
+              await effects.selectOption('data');
+              const result=await page.evaluate(()=>{
+                const source=document.createElement('canvas');
+                source.width=800;source.height=560;
+                const ctx=source.getContext('2d');ctx.fillStyle='white';ctx.fillRect(75,175,650,210);
+                function snap(amount,time) {
+                  renderProjection(source,[0,0,0],[1,1,1],false,800,560,4,amount,time,-1);
+                  const gl=projectionView.getContext('webgl');
+                  const bytes=new Uint8Array(800*560*4);gl.readPixels(0,0,800,560,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+                  return bytes;
+                }
+                const clean=snap(0,0), a=snap(1,0), b=snap(1,2.25);
+                let unchanged=0,cut=0,moving=0,external=0;
+                for(let i=0;i<clean.length;i+=4) {
+                  if(clean[i]===255) {if(a[i]>245) unchanged++; if(a[i]<145) cut++;}
+                  if(Math.abs(a[i]-b[i])>35) moving++;
+                  if(clean[i]===0 && a[i]>30) external++;
+                }
+                return {unchanged,cut,moving,external};
+              });
+              console.log('Typeface selection, local font and persisted override passed. Data Poetry:',result);
+              assert.ok(result.unchanged>1000&&result.cut>1000&&result.moving>1000&&result.external>100);
+              assert.deepEqual(errors,[]);
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
