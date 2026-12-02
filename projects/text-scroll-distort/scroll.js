@@ -16,7 +16,7 @@ const ranges = {
 const choices = {
   source:['written', 'mic', 'auto'],
   direction:['left', 'right'],
-  effect:['cables', 'glitch', 'wave', 'pixel', 'data']
+  effect:['cables', 'glitch', 'wave', 'pixel', 'data', 'shuffle']
 };
 const defaults = {
   written:'TEXT SCROLL DISTORT', source:'written', direction:'left', effect:'cables',
@@ -167,6 +167,71 @@ function makeLayout(text, g) {
   return {text, runs, width:runs.at(-1)?.end ?? 0, padding:g.padding};
 }
 
+const shuffleAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function drawRun(run, x, width, g) {
+  if (settings.effect !== 'shuffle' || settings.distortion === 0 || !width) {
+    context.fillText(run.text, x, g.baseline);
+    return;
+  }
+  const left = settings.direction === 'left';
+  const edgeDistance = left ? g.width - x - width : x;
+  const intensity = settings.distortion / 100;
+  const span = Math.min(g.width * .34, Math.max(g.size * .62, settings.speed * (.30 + intensity * .48)));
+  const delay = Math.min(g.size * .4, g.width * .06);
+  if (edgeDistance > span + delay) {
+    context.fillText(run.text, x, g.baseline);
+    return;
+  }
+
+  const key = g.key + ':' + width;
+  if (run.shuffleKey !== key) {
+    const glyphs = Array.from(segmenter.segment(run.text), ({segment}) => ({
+      text:segment, width:context.measureText(segment).width
+    }));
+    const measured = glyphs.reduce((sum, glyph) => sum + glyph.width, 0);
+    const scale = measured > 0 ? width / measured : 1;
+    let offset = 0;
+    for (const glyph of glyphs) {
+      glyph.offset = offset;
+      glyph.width *= scale;
+      offset += glyph.width;
+    }
+    run.shuffleKey = key;
+    run.glyphs = glyphs;
+  }
+
+  for (const [index, glyph] of run.glyphs.entries()) {
+    const start = x + glyph.offset;
+    if (start > g.width + g.padding || start + glyph.width < -g.padding) continue;
+    const entered = left ? g.width - start : start + glyph.width;
+    const phase = (entered - delay * (index % 4) / 3) / span;
+    if (phase <= 0 || phase >= 1 || !glyph.width) {
+      context.fillText(glyph.text, start, g.baseline);
+      continue;
+    }
+
+    const rolls = 2 + Math.round(intensity * 4);
+    const position = rolls * (1 - (1 - phase) ** 2);
+    const slot = Math.floor(position);
+    const fraction = position - slot;
+    const direction = index % 2 === 0 ? 1 : -1;
+    const symbol = step => {
+      if (step === 0 || step >= rolls) return glyph.text;
+      const seed = (glyph.text.codePointAt(0) + index * 11 + step * 7) % shuffleAlphabet.length;
+      return shuffleAlphabet[seed];
+    };
+
+    context.save();
+    context.beginPath();
+    context.rect(start, g.baseline - g.size * 1.25, glyph.width, g.size * 1.65);
+    context.clip();
+    context.fillText(symbol(slot), start + direction * fraction * glyph.width, g.baseline);
+    context.fillText(symbol(slot + 1), start + direction * (fraction - 1) * glyph.width, g.baseline);
+    context.restore();
+  }
+}
+
 function drawLine(mode, g, step) {
   const text = mode === 'auto' ? automaticTexts[autoIndex] : settings.written;
   if (layout?.text !== text) layout = makeLayout(text, g);
@@ -192,7 +257,8 @@ function drawLine(mode, g, step) {
     else hi = mid;
   }
   for (let i = lo; i < runs.length && x + runs[i].start < g.width + g.padding; i++) {
-    context.fillText(runs[i].text, x + runs[i].start, g.baseline);
+    const run = runs[i];
+    drawRun(run, x + run.start, run.end - run.start, g);
   }
 }
 
@@ -247,7 +313,7 @@ function drawDictation(g, step) {
     if (pastEdge || expired.has(item) || (item.retired !== null && animationTime - item.retired >= 4)) words.splice(i, 1);
   }
   for (const item of words) {
-    if (item.retired === null) context.fillText(item.text, item.x, g.baseline);
+    if (item.retired === null) drawRun(item, item.x, item.advance, g);
     else drawEcho(item, g, animationTime - item.retired);
   }
 }
