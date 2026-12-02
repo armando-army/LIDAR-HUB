@@ -46,6 +46,12 @@ a { margin-left:auto; color:#ccc; background:#000; padding:5px; text-decoration:
 #canvascontainer { opacity:0; pointer-events:none; }
 :fullscreen, .clean-view { cursor:none; }
 #work:has(#mapPanel:not([hidden])) { cursor:auto; }
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("PressStart2P-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
 </style>
 <link rel="stylesheet" href="controls.css">
 </head>
@@ -116,6 +122,14 @@ a { margin-left:auto; color:#ccc; background:#000; padding:5px; text-decoration:
     <div class="control-row">
       <label>Efecto
         <select id="effect"><option value="cables">Original de Cables</option><option value="glitch">Glitch por franjas horizontales</option><option value="wave">Ondulación</option><option value="pixel">Eco pixelado</option><option value="data">Data Poetry</option><option value="shuffle">Shuffle</option></select>
+      </label>
+      <label>Tipografía
+        <select id="typeface">
+          <option value="plex">IBM Plex Mono</option>
+          <option value="pixel">Press Start 2P</option>
+          <option value="sans">Arial Black</option>
+          <option value="serif">Georgia</option>
+        </select>
       </label>
       <label>Distorsión <output id="distortion-value" for="distortion"></output><input id="distortion" type="range" min="0" max="100"></label>
       <div class="color-control">
@@ -41426,8 +41440,8 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 </script>
-<script src="projection.js"></script>
-<script src="scroll.js?v=3"></script>
+<script src="projection.js?v=4"></script>
+<script src="scroll.js?v=4"></script>
 <script>
 /* LiDAR Studio receiver. Include this file once as a script in each project. */
 (() => {
