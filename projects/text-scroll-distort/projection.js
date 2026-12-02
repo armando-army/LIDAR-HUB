@@ -421,24 +421,40 @@ function createProjectionRenderer(output, mapper) {
       return dot(texture2D(image, p).rgb, vec3(.2126, .7152, .0722));
     }
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+    float fieldNoise(vec2 p) {
+      vec2 cell = floor(p), f = fract(p);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(hash(cell), hash(cell + vec2(1.,0.)), f.x),
+                 mix(hash(cell + vec2(0.,1.)), hash(cell + vec2(1.,1.)), f.x), f.y);
+    }
     float dataPoetry(vec2 p, float base, float amount, float time, float direction) {
-      float tileSize = max(6., dimensions.y * mix(.008, .018, amount));
+      float tileSize = max(6., dimensions.y * mix(.011, .020, amount));
       vec2 tile = tileSize / dimensions;
-      vec2 cell = floor(p / tile);
-      vec2 local = fract(p / tile);
+      vec2 cell = floor(p / tile), local = fract(p / tile);
       vec2 center = (cell + .5) * tile;
-      float grain = hash(cell + floor(time * 5.) * .73);
+      vec2 screen = vec2(p.x * dimensions.x / dimensions.y, p.y);
+      vec2 drift = vec2(direction * time * .28, -time * .19);
+      float field = .74 * fieldNoise(screen * 4.4 + drift) +
+                    .26 * fieldNoise(screen * 10.7 - drift * 1.35 + 6.);
+      float zone = smoothstep(.36, .69, field) * amount;
+      float grain = hash(cell + floor(time * 7.) * .73);
       float band = sin(cell.y * .29 + cell.x * .07 + time * 2.);
-      vec2 offset = vec2(direction * tile.x * (1. + 12. * amount * grain), tile.y * band * 3.5 * amount);
+      vec2 offset = vec2(direction * tile.x * (1. + 13. * zone * grain), tile.y * band * 4.2 * zone);
       float trace = max(sampleMask(center + offset),
-                        .62 * sampleMask(center + offset * 1.7 + vec2(0., 2. * tile.y)));
-      float glyph = floor(hash(cell + floor(time * 3.) * .5) * 8.);
+                        .78 * sampleMask(center + offset * 1.7 + vec2(0., 2. * tile.y)));
+      float glyph = floor(hash(cell + floor(time * 4.) * .5) * 8.);
       float symbol = texture2D(glyphs, vec2((glyph + .07 + local.x * .86) / 8., local.y)).r;
-      float blocks = step(.76, grain) * max(step(.45, local.x) * step(.45, local.y),
-                                           step(.86, local.x) * step(.25, hash(vec2(cell.x, 3.))));
-      float fragments = trace * max(symbol, blocks * .54);
-      float knockout = base * (1. - symbol * step(.77, grain) * amount * .80);
-      return max(knockout, fragments * amount * (.40 + .55 * grain));
+      vec2 blockTile = tile * mix(2., 3.5, step(.60, field));
+      vec2 block = (floor(p / blockTile) + .5) * blockTile;
+      float blockSeed = hash(floor(p / blockTile) + floor(time * 4.) * .21);
+      float blockMask = max(sampleMask(block), .72 * sampleMask(block + offset * .86));
+      float silhouette = max(base, max(trace, blockMask));
+      float fragments = max(trace * symbol * (.63 + .37 * grain),
+                            blockMask * (.18 + .52 * blockSeed) * step(.32, blockSeed));
+      float cut = max(symbol * (.5 + .5 * grain), step(.48, grain) * .74);
+      float treated = max(base * (1. - cut),
+                          fragments * (1. - base * symbol * .9));
+      return mix(base, max(treated, silhouette * .10), zone);
     }
     void main() {
       vec2 samplePoint = vec2(mirrored ? 1. - texCoord.x : texCoord.x, texCoord.y);

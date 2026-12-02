@@ -20,7 +20,7 @@ const choices = {
 };
 const defaults = {
   written:'TEXT SCROLL DISTORT', source:'written', direction:'left', effect:'cables',
-  background:'#000000', ink:'#ffffff', mirrored:false
+  background:'#000000', ink:'#ffffff', mirrored:false, typeface:null
 };
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem(settingsKey)) ?? {}; } catch {}
@@ -45,6 +45,25 @@ function saveSettings() {
     statusLabel.textContent = statusLabel.textContent === storageError ? '' : statusLabel.textContent;
   } catch { statusLabel.textContent = storageError; }
 }
+
+const typefaces = {
+  plex:{style:'italic 700', family:'"Scroll Plex", ui-monospace, monospace'},
+  pixel:{style:'400', family:'"Press Start 2P", ui-monospace, monospace'},
+  sans:{style:'900', family:'"Arial Black", Arial, sans-serif'},
+  serif:{style:'700', family:'Georgia, serif'}
+};
+
+function activeTypeface() {
+  return settings.typeface || ({shuffle:'pixel', data:'sans'}[settings.effect] ?? 'plex');
+}
+
+if (Object.hasOwn(typefaces, stored.typeface)) settings.typeface = stored.typeface;
+const typefaceSelect = byId('typeface');
+typefaceSelect.value = activeTypeface();
+typefaceSelect.onchange = () => {
+  settings.typeface = typefaceSelect.value;
+  saveSettings();
+};
 
 const storageError = 'El navegador no pudo guardar los ajustes.';
 const hexPattern = /^#[\da-f]{6}$/i;
@@ -118,14 +137,15 @@ let lastMode;
 let layout = null;
 let metrics;
 let fontRevision = 0;
+document.fonts.load('16px "Press Start 2P"').then(() => { fontRevision++; }).catch(console.warn);
 
 function geometry() {
   const width = work.clientWidth || 1;
   const height = work.clientHeight || 1;
   const size = height * settings.size / 100;
   const spacing = size * settings.spacing / 100;
-  const font = settings.effect === 'data' ? `900 ${size}px Arial, sans-serif` :
-    `italic 700 ${size}px "Scroll Plex", ui-monospace, monospace`;
+  const typeface = typefaces[activeTypeface()];
+  const font = `${typeface.style} ${size}px ${typeface.family}`;
   const key = [width, height, font, spacing, fontRevision].join(':');
   if (metrics?.key !== key) {
     const previousHeight = metrics?.height ?? height;
@@ -391,6 +411,7 @@ for (const [key, [, suffix]] of Object.entries(ranges)) {
 for (const key of ['direction','effect']) {
   byId(key).onchange = event => {
     settings[key] = event.target.value;
+    typefaceSelect.value = activeTypeface();
     if (key === 'direction') {
       travel = 0;
       for (const item of words) item.x = (metrics?.width ?? work.clientWidth) - item.x - item.advance;
