@@ -31,11 +31,50 @@ jobs:
                 page.on('pageerror', e => console.log(e.stack));
                 if (baseline) {
                   const old = fs.readFileSync('projects/text-scroll-distort/scroll.js','utf8').replace(', flip:false', '');
-                  await page.route('**/scroll.js?v=2', route => route.fulfill({contentType:'text/javascript',body:old}));
+                  await page.route('**/scroll.js?v=3', route => route.fulfill({contentType:'text/javascript',body:old}));
                 }
                 await page.goto('http://127.0.0.1:8848/projects/text-scroll-distort/');
                 await page.waitForFunction(() => projectionView.width >= 800 && CABLES.patch.renderloop.frameNum > 3);
+                if (!baseline) {
+                  const effects = await page.evaluate(() => {
+                    settings.effect = 'shuffle';
+                    settings.speed = 220;
+                    const g = geometry();
+                    const run = {text:'F'};
+                    context.font = g.font;
+                    context.letterSpacing = g.spacing + 'px';
+                    g.baseline = g.height * .5 + g.middle;
+                    const width = context.measureText(run.text).width;
+                    function shape(x, intensity) {
+                      settings.distortion = intensity;
+                      context.setTransform(1,0,0,1,0,0);
+                      context.clearRect(0,0,mask.width,mask.height);
+                      context.setTransform(mask.width/g.width,0,0,mask.height/g.height,0,0);
+                      context.fillStyle = 'white';
+                      drawRun(run,x,width,g);
+                      const alpha = context.getImageData(0,0,mask.width,mask.height).data;
+                      return alpha.filter((_,index) => index % 4 === 3);
+                    }
+                    const outcomes = [];
+                    for (const dir of ['left','right']) {
+                      settings.direction = dir;
+                      const entry = dir === 'left' ? g.width * .89 : g.width * .11 - width;
+                      const plain = shape(entry,0);
+                      const rolling = shape(entry,100);
+                      const settled = shape(g.width*.5,100);
+                      const normal = shape(g.width*.5,0);
+                      outcomes.push({
+                        dir, changes:rolling.reduce((count,value,index) => count + (value !== plain[index]),0),
+                        settled:settled.every((value,index) => value === normal[index])
+                      });
+                    }
+                    return outcomes;
+                  });
+                  console.log('Shuffle changes entering letters and settles in both directions',effects);
+                  assert.ok(effects.every(result => result.changes > 100 && result.settled));
+                }
                 await page.evaluate(() => {
+                  settings.effect = 'cables';
                   settings.distortion = 15;
                   paint = () => {
                     context.setTransform(mask.width,0,0,mask.height,0,0);
