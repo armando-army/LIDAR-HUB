@@ -1,0 +1,22 @@
+name: Preview Text Scroll Distort
+on:
+  push:
+    branches: [text-scroll-distort]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check scroll, Cables and fullscreen mapping in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/scroll-qa" --no-audit --no-fund playwright-core
+          export NODE_PATH="$RUNNER_TEMP/scroll-qa/node_modules"
+          export CHROME="$(command -v google-chrome)"
+          python3 -m http.server 8848 --bind 127.0.0.1 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8848/
+          node text-scroll-distort-qa.cjs
