@@ -10,13 +10,14 @@ const defaults = {
 
 const key = 'dither.gamepad.v1';
 const byId = id => document.getElementById(id);
-const pressed = (pad, index) => Boolean(pad.buttons[index]?.pressed || pad.buttons[index]?.value > 0.5);
+const pressed = button => typeof button === 'number' ? button > 0.5
+  : Boolean(button?.pressed || button?.value > 0.5);
 const axis = (pad, index) => {
   const value = pad.axes[index];
   return Number.isFinite(value) && Math.abs(value) <= 1 ? value : 0;
 };
 const bindingStrength = (pad, binding) => {
-  if ('button' in binding) return Number(pressed(pad, binding.button));
+  if ('button' in binding) return Number(pressed(pad.buttons[binding.button]));
   const amount = axis(pad, binding.axis) * binding.sign;
   return Math.max(0, (amount - 0.25) / 0.75);
 };
@@ -28,6 +29,8 @@ export function installGamepad({onMove, onWave, onPattern}) {
   const status = byId('usbStatus');
   const learn = byId('usbLearn');
   const bindings = byId('usbBindings');
+  const lastInput = byId('usbLastInput');
+  const noInput = 'Todavía no se registraron pulsaciones.';
   let profiles = {};
   try { profiles = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
   let selected = '';
@@ -86,7 +89,6 @@ export function installGamepad({onMove, onWave, onPattern}) {
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (now - last < 25) return;
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     const pads = devices();
@@ -112,13 +114,14 @@ export function installGamepad({onMove, onWave, onPattern}) {
     if (previousPad !== id || pad?.index !== tick.previousIndex) {
       previousPad = id;
       tick.previousIndex = pad?.index;
-      previousButtons = pad?.buttons.map((_, index) => pressed(pad, index)) || [];
-      previousAxes = pad?.axes.map((_, index) => axis(pad, index)) || [];
+      previousButtons = [];
+      previousAxes = pad ? Array.from(pad.axes, (_, index) => axis(pad, index)) : [];
       refreshActions(profile, Boolean(pad));
+      lastInput.textContent = noInput;
     }
     if (!pad) return;
-    const buttons = pad.buttons.map((_, index) => pressed(pad, index));
-    const axes = pad.axes.map((_, index) => axis(pad, index));
+    const buttons = Array.from(pad.buttons, pressed);
+    const axes = Array.from(pad.axes, (_, index) => axis(pad, index));
     const newButton = buttons.findIndex((value, index) => value && !previousButtons[index]);
     const newAxis = axes.findIndex((value, index) => Math.abs(value) > 0.65 && Math.abs(previousAxes[index] || 0) < 0.5);
     const wavePressed = buttons[profile.wave.button] && !previousButtons[profile.wave.button];
@@ -140,20 +143,26 @@ export function installGamepad({onMove, onWave, onPattern}) {
         queue.shift();
         prompt();
         refreshActions(profile, true);
+        if (newButton >= 0) lastInput.textContent = `Botón ${newButton + 1} detectado y asignado.`;
       }
       return;
     }
     if (!enabled.checked || byId('mapPanel')?.hidden === false) {
+      if (newButton >= 0) lastInput.textContent = `Botón ${newButton + 1} detectado. Control en pausa.`;
       return;
     }
     const hasCustomStick = directions.some(([name]) => profiles[id]?.[name]);
     const strength = (name, dpad) => Math.max(bindingStrength(pad, profile[name]),
-      !hasCustomStick && pad.mapping === 'standard' ? Number(pressed(pad, dpad)) : 0);
+      !hasCustomStick && pad.mapping === 'standard' ? Number(pressed(pad.buttons[dpad])) : 0);
     const x = strength('right', 15) - strength('left', 14);
     const y = strength('down', 13) - strength('up', 12);
     if (x || y) onMove({x: x * dt * 55, y: y * dt * 55});
     if (wavePressed) onWave();
     if (patternPressed) onPattern();
+    if (newButton >= 0) {
+      const actionName = wavePressed ? 'Clic / onda' : patternPressed ? 'Cambio de trama' : 'Sin acción asignada';
+      lastInput.textContent = `Botón ${newButton + 1} · ${actionName}`;
+    }
   }
 
   refreshActions(defaults, false);
