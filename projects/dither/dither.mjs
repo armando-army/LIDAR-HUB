@@ -1,4 +1,4 @@
-import { installGamepad } from './gamepad.mjs?v=7';
+import { installGamepad } from './gamepad.mjs?v=8';
 import { installProjection } from './projection.mjs?v=7';
 
 const picture = document.querySelector('#picture');
