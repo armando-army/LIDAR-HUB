@@ -382,7 +382,7 @@ function createProjectionMapper(stage, storageKey) {
 }
 
 function createProjectionRenderer(output, mapper, colorSource = false) {
- let gl, program, buffer, texture, position, uv, placement, backgroundColor, textColor, mirror, visual, dimensions, glyphs, previousMesh;
+ let gl, program, buffer, texture, position, uv, placement, backgroundColor, textColor, mirror, visual, dimensions, glyphs, letterTexture, previousMesh;
  function init() {
   gl = output.getContext('webgl', {alpha:false, antialias:true});
   if (!gl) throw new Error('Mapping requiere WebGL.');
@@ -416,6 +416,7 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
     uniform vec4 visual;
     uniform vec2 dimensions;
     uniform sampler2D glyphs;
+    uniform sampler2D letterMask;
     float sampleMask(vec2 p) {
       if (any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.)))) return 0.;
       return dot(texture2D(image, p).rgb, vec3(.2126, .7152, .0722));
@@ -456,6 +457,40 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
                           fragments * (1. - base * symbol * .9));
       return mix(base, max(treated, silhouette * .10), zone);
     }
+    float letterAt(vec2 p) {
+      if (any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.)))) return 0.;
+      return texture2D(letterMask, p).a;
+    }
+    float cablesFine(vec2 p, float amount, float time, float direction) {
+      // Size the grid against the image height so changing the window width
+      // does not change the texture or restart it at a monitor boundary.
+      vec2 tile = max(1., dimensions.y * .0045) / dimensions;
+      vec2 cell = floor(p / tile);
+      vec2 center = (cell + .5) * tile;
+      vec2 across = vec2(tile.x, 0.);
+      vec2 up = vec2(0., tile.y);
+      float letter = letterAt(center);
+      float spread = max(max(letterAt(center + across * 2.), letterAt(center - across * 2.)),
+                         max(letterAt(center + up * 2.), letterAt(center - up * 2.)));
+      float inner = min(min(letterAt(center + across), letterAt(center - across)),
+                        min(letterAt(center + up), letterAt(center - up)));
+      float core = smoothstep(.28, .82, min(letter, inner));
+      float rim = smoothstep(.07, .71, max(spread, letter)) * (1. - core);
+
+      float row = floor(cell.y / 2.);
+      float grain = hash(cell + floor(time * 13.) * .71);
+      float scan = hash(vec2(row, floor(time * 8.)));
+      float displaced = (scan - .34) * step(.54, scan) * 15. * direction;
+      vec2 drift = tile * vec2(displaced, (grain - .5) * 5.);
+      float field = sampleMask(center);
+      float fragments = sampleMask(center + drift);
+      float signal = max(field, fragments * .82);
+      float bits = smoothstep(.46, .59, signal + (grain - .5) * .54);
+      float scanline = step(.76, scan) * step(.48, hash(vec2(floor(cell.x / 4.), row)));
+      float noise = signal * max(bits, .38 + .48 * scanline);
+      float outside = max(rim * (.46 + .48 * grain), noise) * (1. - core);
+      return mix(letterAt(p), outside, amount);
+    }
     void main() {
       vec2 samplePoint = vec2(mirrored ? 1. - texCoord.x : texCoord.x, texCoord.y);
       if (${colorSource ? 'true' : 'false'}) {
@@ -482,6 +517,8 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
         mask = max(mask * (1. - amount * .33), trail * step(.44, seed) * amount * .66);
       } else if (amount > 0. && effect == 4.) {
         mask = dataPoetry(samplePoint, mask, amount, time, direction);
+      } else if (amount > 0. && effect == 5.) {
+        mask = cablesFine(samplePoint, amount, time, direction);
       }
       gl_FragColor = vec4(mix(backgroundColor, textColor, mask), 1.);
     }
@@ -523,6 +560,10 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
   makeTexture();
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
   gl.uniform1i(glyphs, 1);
+  gl.activeTexture(gl.TEXTURE2);
+  letterTexture = makeTexture();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.uniform1i(gl.getUniformLocation(program, 'letterMask'), 2);
   gl.activeTexture(gl.TEXTURE0);
  }
  function makeTexture() {
@@ -539,7 +580,7 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
    -1, 1, 0, 1,   1, 1, 1, 1,   1,-1, 1, 0,
    -1, 1, 0, 1,   1,-1, 1, 0,  -1,-1, 0, 0
  ])};
- return function renderProjection(source, background, ink, mirrored, width, height, effect, amount, time, direction) {
+ return function renderProjection(source, background, ink, mirrored, width, height, effect, amount, time, direction, letterMask = null) {
   if (!source.width || !source.height) return;
   if (!gl) init();
   if (output.width !== width || output.height !== height) {
@@ -570,6 +611,12 @@ function createProjectionRenderer(output, mapper, colorSource = false) {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  if (letterMask) {
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, letterTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, letterMask);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   gl.drawArrays(gl.TRIANGLES, 0, mesh.vertices.length / 4);
  };
 }

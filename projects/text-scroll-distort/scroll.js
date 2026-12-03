@@ -21,11 +21,11 @@ const ranges = {
 const choices = {
   source:['written', 'mic', 'auto'],
   direction:['left', 'right'],
-  effect:['cables', 'glitch', 'wave', 'pixel', 'data', 'shuffle']
+  effect:['cables', 'cables-fine', 'glitch', 'wave', 'pixel', 'data', 'shuffle']
 };
 const defaults = {
   written:'TEXT SCROLL DISTORT', source:'written', direction:'left', effect:'cables',
-  background:'#000000', ink:'#ffffff', mirrored:false, typeface:null
+  background:'#000000', ink:'#ffffff', mirrored:false, typeface:null, randomDistortion:false
 };
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem(settingsKey)) ?? {}; } catch {}
@@ -42,6 +42,7 @@ for (const [key, options] of Object.entries(choices)) {
 }
 if (typeof stored.written === 'string') settings.written = stored.written;
 settings.mirrored = stored.mirrored === true;
+settings.randomDistortion = stored.randomDistortion === true;
 byId('written').value = settings.written;
 
 function saveSettings() {
@@ -134,6 +135,38 @@ let speechSession = null;
 let lastVoice = performance.now();
 let now = performance.now();
 let animationTime = 0;
+const distortionPhase = Math.random() * 1000;
+const randomToggle = byId('distortion-random');
+const distortionSlider = byId('distortion');
+const distortionValue = byId('distortion-value');
+
+function distortionLevel() {
+  if (!settings.randomDistortion) return settings.distortion / 100;
+  const position = distortionPhase + animationTime / 1.55;
+  const interval = Math.floor(position);
+  const progress = position - interval;
+  const ease = progress * progress * (3 - 2 * progress);
+  function target(index) {
+    if (index % 7 === 0) return .6;
+    if (index % 7 === 4) return 1;
+    const hash = Math.sin(index * 78.233) * 43758.5453;
+    return .6 + .4 * (hash - Math.floor(hash));
+  }
+  const from = target(interval);
+  return from + (target(interval + 1) - from) * ease;
+}
+
+function updateDistortionControl() {
+  distortionSlider.disabled = settings.randomDistortion;
+  randomToggle.setAttribute('aria-pressed', String(settings.randomDistortion));
+  distortionValue.value = Math.round(distortionLevel() * 100) + '%';
+}
+
+randomToggle.onclick = () => {
+  settings.randomDistortion = !settings.randomDistortion;
+  updateDistortionControl();
+  saveSettings();
+};
 let paused = false;
 let testing = false;
 let autoIndex = 0;
@@ -195,13 +228,13 @@ function makeLayout(text, g) {
 const shuffleAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 function drawRun(run, x, width, g) {
-  if (settings.effect !== 'shuffle' || settings.distortion === 0 || !width) {
+  const intensity = distortionLevel();
+  if (settings.effect !== 'shuffle' || intensity === 0 || !width) {
     context.fillText(run.text, x, g.baseline);
     return;
   }
   const left = settings.direction === 'left';
   const edgeDistance = left ? g.width - x - width : x;
-  const intensity = settings.distortion / 100;
   const span = Math.min(g.width * .34, Math.max(g.size * .62, settings.speed * (.30 + intensity * .48)));
   const delay = Math.min(g.size * .4, g.width * .06);
   if (edgeDistance > span + delay) {
@@ -295,7 +328,7 @@ function drawEcho(item, g, age) {
   context.globalAlpha = settings.brightness / 100 * fade ** 1.5;
   context.translate(item.x + item.advance / 2, g.baseline - g.middle);
   context.scale(scale, scale);
-  if (settings.distortion > 0) {
+  if (distortionLevel() > 0) {
     const block = Math.max(4, g.size / 10);
     const cutoff = (1 - fade) * .85;
     context.beginPath();
@@ -354,6 +387,10 @@ function paint(time) {
   now = time;
   const step = paused ? 0 : elapsed * settings.speed;
   if (!paused) animationTime += elapsed;
+  if (settings.randomDistortion) {
+    const value = Math.round(distortionLevel() * 100) + '%';
+    if (distortionValue.value !== value) distortionValue.value = value;
+  }
   const g = geometry();
   const pixelRatio = Math.min(devicePixelRatio || 1, 2, 2560 / Math.max(g.width, g.height));
   const width = Math.max(1, Math.round(g.width * pixelRatio));
@@ -413,6 +450,7 @@ for (const [key, [, suffix]] of Object.entries(ranges)) {
     saveSettings();
   };
 }
+updateDistortionControl();
 for (const key of ['direction','effect']) {
   byId(key).onchange = event => {
     settings[key] = event.target.value;
@@ -631,10 +669,11 @@ function loadPatch() {
   const resolution = port('gby5valbw', 'value');
   let texture;
   let lastAmount = -1;
+  let lastFine = false;
   let cablesSize;
 
   blend.onTriggered = function (...args) {
-    if (settings.effect === 'cables' && settings.distortion > 0) {
+    if (distortionLevel() > 0 && (settings.effect === 'cables' || settings.effect === 'cables-fine')) {
       // Canvas rows start at the top. The Cables blend expects a framebuffer texture.
       texture ??= new CGL.Texture(patch.cgl, {name:'Text Scroll Distort', flip:false});
       texture.unpackAlpha = false;
@@ -646,14 +685,17 @@ function loadPatch() {
 
   function frame(time) {
     paint(time);
-    const amount = settings.effect === 'cables' ? settings.distortion / 100 : 0;
-    const amountChanged = amount !== lastAmount;
+    const fine = settings.effect === 'cables-fine';
+    const distortion = distortionLevel();
+    const amount = (fine || settings.effect === 'cables') ? distortion : 0;
+    const amountChanged = amount !== lastAmount || fine !== lastFine;
     if (amountChanged) {
       feedback.set(amount);
       edges.set(amount);
       noise.set(.01 * amount);
-      resolution.set(164 + 4 * Math.round(119 * (1 - amount) ** 2));
+      resolution.set(fine ? 704 : 164 + 4 * Math.round(119 * (1 - amount) ** 2));
       lastAmount = amount;
+      lastFine = fine;
     }
     const size = fourOutputs.active ? [mask.width, mask.height] : [work.clientWidth, work.clientHeight];
     const sizeChanged = size.join(':') !== cablesSize;
@@ -664,9 +706,10 @@ function loadPatch() {
       }
       if (!paused || amountChanged || sizeChanged) patch.renderloop.renderFrame(time);
     }
-    const effect = settings.effect === 'cables' ? 0 : ['glitch','wave','pixel','data'].indexOf(settings.effect) + 1;
+    const effect = ['glitch','wave','pixel','data','cables-fine'].indexOf(settings.effect) + 1;
     renderProjection(amount > 0 ? canvas : mask, colors.background, colors.ink, settings.mirrored,
-      mask.width, mask.height, effect, settings.distortion / 100, animationTime, settings.direction === 'left' ? -1 : 1);
+      mask.width, mask.height, effect, distortion, animationTime, settings.direction === 'left' ? -1 : 1,
+      fine && amount > 0 ? mask : null);
     fourOutputs.publish(projectionView);
   }
   fourOutputs.start(frame);

@@ -81,7 +81,7 @@
     </div>
     <div class="control-row">
       <label>Efecto
-        <select id="effect"><option value="cables">Original de Cables</option><option value="glitch">Glitch por franjas horizontales</option><option value="wave">Ondulación</option><option value="pixel">Eco pixelado</option><option value="data">Data Poetry</option><option value="shuffle">Shuffle</option></select>
+        <select id="effect"><option value="cables">Original de Cables</option><option value="cables-fine">Cables · Píxel fino</option><option value="glitch">Glitch por franjas horizontales</option><option value="wave">Ondulación</option><option value="pixel">Eco pixelado</option><option value="data">Data Poetry</option><option value="shuffle">Shuffle</option></select>
       </label>
       <label>Tipografía
         <select id="typeface">
@@ -92,6 +92,7 @@
         </select>
       </label>
       <label>Distorsión <output id="distortion-value" for="distortion"></output><input id="distortion" type="range" min="0" max="100"></label>
+      <button type="button" id="distortion-random" aria-pressed="false" title="Anima la distorsión entre 60 y 100 por ciento">Random · 60–100%</button>
       <div class="color-control">
         <label for="background">Color de fondo</label>
         <input id="background" type="color" aria-label="Color de fondo">
@@ -41413,9 +41414,9 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 </script>
-<script src="projection.js?v=5"></script>
+<script src="projection.js?v=6"></script>
 <script src="four-outputs.js?v=5"></script>
-<script src="scroll.js?v=5"></script>
+<script src="scroll.js?v=6"></script>
 <script>
 /* LiDAR Studio receiver. Include this file once as a script in each project. */
 (() => {
