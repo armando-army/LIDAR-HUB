@@ -365,6 +365,9 @@ void main() {
 
 const DitherVeil = ({
   src,
+  video,
+  projection,
+  redraw,
   fit = 'contain',
   pattern = 'floyd',
   pixelSize = 2,
@@ -438,7 +441,11 @@ const DitherVeil = ({
         minFilter: gl.NEAREST,
         magFilter: gl.NEAREST
       });
-    const imageTexture = new Texture(gl, { minFilter: gl.LINEAR_MIPMAP_LINEAR, magFilter: gl.LINEAR });
+    const imageTexture = new Texture(gl, {
+      generateMipmaps: !video,
+      minFilter: video ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR,
+      magFilter: gl.LINEAR
+    });
     const noiseTexture = dataTexture();
     const diffusedTexture = dataTexture();
 
@@ -505,6 +512,13 @@ const DitherVeil = ({
     const samplerContext = sampler.getContext('2d', { willReadFrequently: true });
 
     let image = null;
+    let videoFrame = 0;
+    let uploadedFrame = -1;
+    let videoCallback;
+    let lastVideoTime;
+    const videoCanNotify = typeof video?.requestVideoFrameCallback === 'function';
+    const mediaWidth = () => video ? video.videoWidth : image.naturalWidth;
+    const mediaHeight = () => video ? video.videoHeight : image.naturalHeight;
     let introStart = 0;
     let diffusedKey = '';
     let diffusionBlocked = false;
@@ -561,6 +575,7 @@ const DitherVeil = ({
         s.contrast,
         s.brightness,
         s.fit,
+        videoFrame,
         cols,
         rows,
         canvas.width,
@@ -569,10 +584,10 @@ const DitherVeil = ({
       if (key === diffusedKey) return;
       diffusedKey = key;
       const [cx, cy] = viewUniforms.uCover.value;
-      const iw = image.naturalWidth;
-      const ih = image.naturalHeight;
-      sampler.width = cols;
-      sampler.height = rows;
+      const iw = mediaWidth();
+      const ih = mediaHeight();
+      if (sampler.width !== cols) sampler.width = cols;
+      if (sampler.height !== rows) sampler.height = rows;
       samplerContext.imageSmoothingEnabled = true;
       samplerContext.imageSmoothingQuality = 'high';
       const [mr, mg, mb] = viewUniforms.uMatte.value;
@@ -675,13 +690,27 @@ const DitherVeil = ({
       brush.px = brush.x;
       brush.py = brush.y;
 
-      const cell = Math.max(1, Math.round(s.pixelSize * renderer.dpr));
+      // Bound CPU diffusion work on each decoded video frame, including in 4K.
+      const minVideoCell = video && KERNELS[s.pattern]
+        ? Math.ceil(Math.max(canvas.width / 384, canvas.height / 288))
+        : 1;
+      const cell = Math.max(minVideoCell, Math.round(s.pixelSize * renderer.dpr));
+      if (video?.readyState >= 2) {
+        if (!videoCanNotify && video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          videoFrame++;
+        }
+        if (uploadedFrame !== videoFrame) {
+          uploadedFrame = videoFrame;
+          imageTexture.needsUpdate = true;
+        }
+      }
       if (image) {
         viewUniforms.uCover.value = fitScale(
           canvas.width,
           canvas.height,
-          image.naturalWidth,
-          image.naturalHeight,
+          mediaWidth(),
+          mediaHeight(),
           s.fit === 'contain'
         );
       }
@@ -704,10 +733,10 @@ const DitherVeil = ({
         noiseTexture.needsUpdate = true;
       }
 
-      const texelsPerPixel = image ? (viewUniforms.uCover.value[0] * image.naturalWidth) / canvas.width : 1;
+      const texelsPerPixel = image ? (viewUniforms.uCover.value[0] * mediaWidth()) / canvas.width : 1;
       viewUniforms.tMask.value = masks[0].texture;
       viewUniforms.uCell.value = cell;
-      viewUniforms.uLod.value = Math.log2(Math.max(cell * texelsPerPixel, 1));
+      viewUniforms.uLod.value = video ? 0 : Math.log2(Math.max(cell * texelsPerPixel, 1));
       viewUniforms.uPattern.value = patternIndex;
       viewUniforms.uPalette.value = s.palette === 'rgb' ? 1 : 0;
       viewUniforms.uLevels.value = Math.max(2, Math.round(s.levels));
@@ -721,9 +750,11 @@ const DitherVeil = ({
       const intro = image ? Math.min(1, (now - introStart) / INTRO_MS) : 0;
       viewUniforms.uIntro.value = 1 - Math.pow(1 - intro, 2);
       renderer.render({ scene: viewMesh });
+      projection.render(canvas);
 
       const busy =
-        pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1);
+        pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1) ||
+        (video && !videoCanNotify && !video.paused);
       if (busy && visible) raf = requestAnimationFrame(frame);
     };
 
@@ -734,32 +765,53 @@ const DitherVeil = ({
     };
     wakeRef.current = wake;
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
-    img.onload = () => {
-      image = img;
-      imageTexture.image = img;
-      try {
-        if (samplerContext) {
-          const edge = measureEdge(samplerContext, img);
-          viewUniforms.uMatte.value = edge.matte;
-          viewUniforms.uKey.value = edge.plain ? 1 : 0;
-        }
-      } catch {}
-      introStart = performance.now();
+    const img = video ? null : new Image();
+    const videoDraw = () => {
+      videoFrame++;
       wake();
     };
-    img.src = src;
-
-    const locate = e => {
-      const rect = container.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
-      pointer.placed = true;
+    const nextFrame = () => {
+      videoDraw();
+      videoCallback = video.requestVideoFrameCallback(nextFrame);
     };
+    if (video) {
+      image = video;
+      imageTexture.image = video;
+      introStart = performance.now();
+      video.addEventListener('play', wake);
+      video.addEventListener('seeked', videoDraw);
+      if (videoCanNotify) videoCallback = video.requestVideoFrameCallback(nextFrame);
+    } else {
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => {
+        image = img;
+        imageTexture.image = img;
+        try {
+          if (samplerContext) {
+            const edge = measureEdge(samplerContext, img);
+            viewUniforms.uMatte.value = edge.matte;
+            viewUniforms.uKey.value = edge.plain ? 1 : 0;
+          }
+        } catch {}
+        introStart = performance.now();
+        wake();
+      };
+      img.src = src;
+    }
+    const onProjectionChange = () => {
+      if (!projection.inputPoint(pointer.x / width, pointer.y / height)) pointer.inside = false;
+      wake();
+    };
+    redraw.addEventListener('redraw', onProjectionChange);
+
     const onMove = e => {
-      locate(e);
+      const rect = container.getBoundingClientRect();
+      const point = projection.inputPoint((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+      if (!point) { onLeave(); return; }
+      pointer.x = point.x * width;
+      pointer.y = point.y * height;
+      pointer.placed = true;
       if (!pointer.inside) {
         pointer.inside = true;
         pointer.fresh = true;
@@ -772,7 +824,7 @@ const DitherVeil = ({
     };
     const onDown = e => {
       onMove(e);
-      if (!settingsRef.current?.clickBurst || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (!pointer.inside || !settingsRef.current?.clickBurst || (e.pointerType === 'mouse' && e.button !== 0)) return;
       bursts.push({ x: pointer.x, y: pointer.y, start: performance.now() });
       if (bursts.length > MAX_BURSTS) bursts.shift();
     };
@@ -801,7 +853,13 @@ const DitherVeil = ({
       wakeRef.current = () => {};
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
-      img.onload = null;
+      redraw.removeEventListener('redraw', onProjectionChange);
+      if (img) img.onload = null;
+      if (video) {
+        video.removeEventListener('play', wake);
+        video.removeEventListener('seeked', videoDraw);
+        if (videoCanNotify) video.cancelVideoFrameCallback(videoCallback);
+      }
       container.removeEventListener('pointermove', onMove);
       container.removeEventListener('pointerenter', onMove);
       container.removeEventListener('pointerdown', onDown);
@@ -810,7 +868,7 @@ const DitherVeil = ({
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
-  }, [src]);
+  }, [src, video, projection, redraw]);
 
   return createElement("div", { ref: containerRef, className: `dither-veil ${className}`.trim(), style });
 };

@@ -41,9 +41,9 @@ button:hover, .button:hover { background: #38333c; }
 .upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 :focus-visible, .upload:focus-within { outline: 2px solid #bfb0ff; outline-offset: 2px; }
 #controls {
-  inset: 4.6rem auto auto 1rem;
+  inset: var(--settings-top, 4.6rem) auto auto 1rem;
   width: min(23rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 5.6rem);
+  max-height: calc(100dvh - var(--settings-top, 4.6rem) - 1rem);
   overflow: auto;
   padding: .75rem;
 }
@@ -55,6 +55,5 @@ button:hover, .button:hover { background: #38333c; }
 #controls .check { display: flex; }
 #controls footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
 #controls a { color: #ddd2ff; }
-@media (max-width: 420px) {
-  #controls { top: 7rem; max-height: calc(100dvh - 8rem); }
-}
+.dither-projection-full #picture { opacity: 0; }
+.dither-full-window { position: fixed; inset: 0; background: #000; }

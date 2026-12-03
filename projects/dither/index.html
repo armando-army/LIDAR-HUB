@@ -5,21 +5,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#151418">
   <title>DITHER · LiDAR Hub</title>
-  <link rel="stylesheet" href="dither.css">
+  <link rel="stylesheet" href="dither.css?v=2">
   <script type="importmap">
     {"imports":{"react":"https://esm.sh/react@19.2.0","react-dom/client":"https://esm.sh/react-dom@19.2.0/client?external=react","ogl":"https://esm.sh/ogl@1.0.11"}}
   </script>
 </head>
 <body>
-  <main id="stage" aria-label="Imagen con tramado interactivo">
+  <main id="stage" aria-label="Medio con tramado interactivo">
     <div id="picture"></div>
     <p id="status" role="status">Cargando DITHER…</p>
   </main>
   <header id="toolbar">
     <h1>DITHER</h1>
-    <label class="button upload">Cargar imagen<input type="file" id="file" accept="image/*"></label>
+    <label class="button upload">Cargar imagen o video<input type="file" id="file" accept="image/*,video/*,.mp4,.webm,.mov"></label>
     <button type="button" id="toggle" aria-expanded="false" aria-controls="controls">Ajustes</button>
-    <button type="button" id="fullscreen">Pantalla completa</button>
+    <button type="button" id="playback" hidden>Pausar video</button>
+    <button type="button" id="fullscreen" title="Pantalla completa · F">Pantalla completa · F</button>
+    <button type="button" id="mapping" title="Mapping · M">Mapping · M</button>
+    <button type="button" id="hide">Ocultar controles · H</button>
   </header>
   <form id="controls" aria-label="Ajustes de DITHER" hidden>
     <label>Tramado <select name="pattern">
@@ -27,7 +30,7 @@
       <option value="atkinson">Atkinson</option><option value="floyd" selected>Floyd–Steinberg</option>
       <option value="lines">Líneas</option>
     </select></label>
-    <label>Encuadre <select name="fit"><option value="contain">Imagen completa</option><option value="cover">Llenar pantalla</option></select></label>
+    <label>Encuadre <select name="fit"><option value="contain">Medio completo</option><option value="cover">Llenar pantalla</option></select></label>
     <label>Paleta <select name="palette"><option value="duotone">Dos tonos</option><option value="rgb">RGB</option></select></label>
     <label>Celda <input type="range" name="pixelSize" min="2" max="24" value="3"><output></output></label>
     <label>Niveles <input type="range" name="levels" min="2" max="8" value="2"><output></output></label>
@@ -47,6 +50,6 @@
     </footer>
   </form>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs"></script>
+  <script type="module" src="dither.mjs?v=2"></script>
 </body>
 </html>

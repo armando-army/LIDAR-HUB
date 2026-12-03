@@ -1,14 +1,18 @@
+import { installProjection } from './projection.mjs?v=2';
+
 const picture = document.querySelector('#picture');
 const status = document.querySelector('#status');
 const toolbar = document.querySelector('#toolbar');
 const controls = document.querySelector('#controls');
 const toggle = document.querySelector('#toggle');
-const fullscreen = document.querySelector('#fullscreen');
+const playback = document.querySelector('#playback');
 const file = document.querySelector('#file');
 const demo = new URL('../../thumbnails/vidrio-3d.png', import.meta.url).href;
 
 let source = demo;
-let uploadId = 0;
+let video = null;
+let pendingUpload;
+const redraw = new EventTarget();
 let renderEffect = () => {};
 
 function showStatus(message) {
@@ -39,48 +43,100 @@ controls.addEventListener('submit', event => event.preventDefault());
 controls.addEventListener('input', () => renderEffect());
 controls.addEventListener('reset', () => requestAnimationFrame(renderEffect));
 toggle.addEventListener('click', () => showControls(controls.hidden));
-fullscreen.addEventListener('click', async () => {
-  try {
-    await document.documentElement.requestFullscreen();
-  } catch {
-    showStatus('El navegador no pudo abrir la pantalla completa.');
-  }
-});
-document.addEventListener('fullscreenchange', () => {
-  toolbar.hidden = Boolean(document.fullscreenElement);
-  showControls(false);
-});
-document.addEventListener('keydown', event => {
-  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.key.toLowerCase() !== 'm') return;
-  if (event.target.matches('input, select, textarea, [contenteditable]')) return;
-  const clean = !toolbar.hidden;
-  toolbar.hidden = clean;
-  showControls(false);
+new ResizeObserver(() => {
+  const bottom = toolbar.getBoundingClientRect().bottom;
+  controls.style.setProperty('--settings-top', (bottom + 10) + 'px');
+}).observe(toolbar);
+
+const projection = installProjection({
+  wake: () => redraw.dispatchEvent(new Event('redraw')),
+  onMode: hide => {
+    toolbar.hidden = hide;
+    showControls(false);
+  },
+  onError: showStatus
 });
 
-file.addEventListener('change', async () => {
-  const imageFile = file.files[0];
-  file.value = '';
-  if (!imageFile) return;
-  const id = ++uploadId;
-  const url = URL.createObjectURL(imageFile);
-  const image = new Image();
-  image.src = url;
+function syncPlayback() {
+  playback.hidden = !video;
+  playback.textContent = video?.paused ? 'Reproducir video' : 'Pausar video';
+}
+
+async function play(clip) {
   try {
-    await image.decode();
+    await clip.play();
+    if (clip === video) showStatus('');
   } catch {
-    URL.revokeObjectURL(url);
-    if (id === uploadId) showStatus('No se pudo abrir esa imagen.');
+    if (clip === video) showStatus('Presioná Reproducir video para iniciar.');
+  }
+}
+
+playback.addEventListener('click', () => {
+  if (video?.paused) play(video);
+  else video?.pause();
+});
+
+function release(clip, url) {
+  if (clip) {
+    clip.pause();
+    clip.removeAttribute('src');
+    clip.load();
+  }
+  URL.revokeObjectURL(url);
+}
+
+function waitForVideo(clip, url, signal) {
+  return new Promise((resolve, reject) => {
+    const listeners = { once: true, signal };
+    clip.addEventListener('loadeddata', resolve, listeners);
+    clip.addEventListener('error', reject, listeners);
+    signal.addEventListener('abort', reject, { once: true });
+    clip.src = url;
+  });
+}
+
+file.addEventListener('change', async () => {
+  const mediaFile = file.files[0];
+  file.value = '';
+  if (!mediaFile) return;
+  pendingUpload?.abort();
+  const upload = new AbortController();
+  pendingUpload = upload;
+  const url = URL.createObjectURL(mediaFile);
+  const isVideo = mediaFile.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(mediaFile.name);
+  const clip = isVideo ? document.createElement('video') : null;
+  try {
+    if (clip) {
+      Object.assign(clip, { muted: true, playsInline: true, loop: true, preload: 'auto' });
+      await waitForVideo(clip, url, upload.signal);
+    } else {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+    }
+  } catch {
+    release(clip, url);
+    if (!upload.signal.aborted) showStatus(isVideo
+      ? 'No se pudo abrir ese video. Probá con MP4 (H.264) o WebM.'
+      : 'No se pudo abrir esa imagen.');
     return;
   }
-  if (id !== uploadId) {
-    URL.revokeObjectURL(url);
+  if (upload.signal.aborted) {
+    release(clip, url);
     return;
   }
-  if (source !== demo) URL.revokeObjectURL(source);
+  pendingUpload = null;
+  if (source !== demo) release(video, source);
   source = url;
+  video = clip;
+  syncPlayback();
   showStatus('');
   renderEffect();
+  if (clip) {
+    clip.addEventListener('play', syncPlayback);
+    clip.addEventListener('pause', syncPlayback);
+    play(clip);
+  }
 });
 
 async function start() {
@@ -88,7 +144,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs')
+      import('./effect.mjs?v=2')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -97,7 +153,9 @@ async function start() {
     const root = createRoot(picture, {
       onUncaughtError: () => showStatus('No se pudo iniciar el efecto DITHER.')
     });
-    renderEffect = () => root.render(createElement(DitherVeil, { ...settings(), src: source }));
+    renderEffect = () => root.render(createElement(DitherVeil, {
+      ...settings(), src: source, video, projection, redraw
+    }));
     renderEffect();
     showStatus('');
   } catch {
