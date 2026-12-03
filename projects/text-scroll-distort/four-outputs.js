@@ -3,10 +3,25 @@
 const panoramicSize = Object.freeze({width:7680, height:1080});
 const outputCount = 4;
 
+function popupFeatures(index) {
+  const {availWidth, availHeight, availLeft = 0, availTop = 0} = window.screen;
+  const cellWidth = Math.floor(availWidth / 2);
+  const cellHeight = Math.floor(availHeight / 2);
+  // Reserve space for the frame of each popup. Only set bounds when opening it,
+  // so focusing a window never overrides where the operator has moved it.
+  const width = Math.max(240, Math.min(800, cellWidth - 24));
+  const height = Math.max(180, Math.min(500, cellHeight - 76));
+  const left = availLeft + 8 + (index % 2) * cellWidth;
+  const top = availTop + 8 + Math.floor(index / 2) * cellHeight;
+  return `popup,width=${width},height=${height},left=${left},top=${top}`;
+}
+
 function createFourOutputs(stage) {
   const toggle = document.getElementById('wall-toggle');
   const panel = document.getElementById('wall-panel');
   const message = document.getElementById('wall-message');
+  const openCount = document.getElementById('wall-open-count');
+  const session = crypto.randomUUID();
   const identify = document.getElementById('wall-identify');
   const slots = Array.from(panel.querySelectorAll('[data-output]'), button =>
     ({button, window:null, draw:null}));
@@ -16,16 +31,20 @@ function createFourOutputs(stage) {
   let render;
 
   function refresh() {
+    let open = 0;
     for (const [index, slot] of slots.entries()) {
       if (slot.window?.closed) {
         slot.window = null;
         slot.draw = null;
       }
+      if (slot.window) open++;
       const label = slot.window
         ? `Salida ${index + 1} · ${slot.draw ? 'enfocar' : 'conectando'}`
         : `Abrir salida ${index + 1}`;
       if (slot.button.textContent !== label) slot.button.textContent = label;
     }
+    const summary = `${open} de ${outputCount} ventanas abiertas`;
+    if (openCount.textContent !== summary) openCount.textContent = summary;
   }
 
   function setActive(enabled) {
@@ -59,7 +78,7 @@ function createFourOutputs(stage) {
       }
       const url = new URL('output.html', location.href);
       url.searchParams.set('n', index + 1);
-      const popup = window.open(url, '_blank', 'popup,width=800,height=500');
+      const popup = window.open(url, `text-scroll-${session}-${index + 1}`, popupFeatures(index));
       if (!popup) {
         message.textContent = 'Permití las ventanas emergentes del Hub y volvé a abrir esta salida.';
         return;

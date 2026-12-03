@@ -117,7 +117,7 @@
     </div>
 
     <section id="wall-panel" aria-label="Panorama en cuatro salidas" hidden>
-      <p>Abrí cada salida y arrastrá su ventana al monitor correspondiente, del 1 al 4 de izquierda a derecha. Presioná F en cada ventana para mostrar la obra.</p>
+      <p>Abrí las salidas y arrastrá cada ventana al monitor que quieras. Volvé a tocar su botón para traerla al frente. Presioná F en cada ventana para mostrar la obra.</p>
       <div class="control-row">
         <button type="button" data-output>Abrir salida 1</button>
         <button type="button" data-output>Abrir salida 2</button>
@@ -125,6 +125,7 @@
         <button type="button" data-output>Abrir salida 4</button>
         <button type="button" id="wall-identify" aria-pressed="false">Identificar salidas</button>
       </div>
+      <p id="wall-open-count" role="status"></p>
       <p id="wall-message" role="status"></p>
     </section>
   </nav>
@@ -41415,7 +41416,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 </script>
 <script src="projection.js?v=6"></script>
-<script src="four-outputs.js?v=5"></script>
+<script src="four-outputs.js?v=7"></script>
 <script src="scroll.js?v=6"></script>
 <script>
 /* LiDAR Studio receiver. Include this file once as a script in each project. */
