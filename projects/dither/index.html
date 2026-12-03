@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#151418">
   <title>DITHER · LiDAR Hub</title>
-  <link rel="stylesheet" href="dither.css?v=3">
+  <link rel="stylesheet" href="dither.css?v=7">
   <script type="importmap">
     {"imports":{"react":"https://esm.sh/react@19.2.0","react-dom/client":"https://esm.sh/react-dom@19.2.0/client?external=react","ogl":"https://esm.sh/ogl@1.0.11"}}
   </script>
@@ -15,6 +15,7 @@
     <div id="picture"></div>
     <p id="status" role="status">Cargando DITHER…</p>
   </main>
+  <span id="usbCursor" aria-hidden="true" hidden></span>
   <header id="toolbar">
     <h1>DITHER</h1>
     <label class="button upload">Cargar imagen o video<input type="file" id="file" accept="image/*,video/*,.mp4,.webm,.mov"></label>
@@ -62,18 +63,19 @@
     <p id="usbStatus" role="status">Conectá la controladora y accioná la palanca o un botón.</p>
     <label>Controladora <select id="usbDevice" aria-label="Controladora"></select></label>
     <label><input id="usbEnabled" type="checkbox" checked> Activar control USB</label>
-    <p>La palanca desplaza la imagen o el video. Un botón dispara la onda y el otro cambia la trama.</p>
+    <p>La palanca mueve el cursor del efecto. Un botón dispara la onda y el otro cambia la trama.</p>
     <div class="usb-actions">
       <button type="button" id="usbStick">Calibrar palanca</button>
       <button type="button" id="usbWave">Asignar clic / onda</button>
       <button type="button" id="usbPattern">Asignar cambio de trama</button>
     </div>
     <p id="usbBindings"></p>
+    <p id="usbAxes" hidden></p>
     <p id="usbLastInput" role="status">Todavía no se registraron pulsaciones.</p>
     <p id="usbLearn" role="status" hidden></p>
     <button type="button" id="usbReset">Restablecer asignaciones</button>
   </section>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs?v=6"></script>
+  <script type="module" src="dither.mjs?v=7"></script>
 </body>
 </html>

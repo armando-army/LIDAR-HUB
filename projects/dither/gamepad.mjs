@@ -33,7 +33,7 @@ const activeInput = (binding, buttons, axes) => 'button' in binding
   ? Boolean(buttons[binding.button])
   : (axes[binding.axis] || 0) * binding.sign >= actionThreshold;
 
-export function installGamepad({onMove, onWave, onPattern}) {
+export function installGamepad({onMove, onPause, onWave, onPattern}) {
   const panel = byId('usbPanel');
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
@@ -41,6 +41,7 @@ export function installGamepad({onMove, onWave, onPattern}) {
   const learn = byId('usbLearn');
   const bindings = byId('usbBindings');
   const lastInput = byId('usbLastInput');
+  const axesReadout = byId('usbAxes');
   const noInput = 'Todavía no se registraron pulsaciones.';
   let profiles = {};
   try { profiles = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
@@ -54,6 +55,7 @@ export function installGamepad({onMove, onWave, onPattern}) {
 
   function refreshActions(profile, connected) {
     for (const id of ['usbStick', 'usbWave', 'usbPattern', 'usbReset']) byId(id).disabled = !connected;
+    axesReadout.hidden = !connected;
     bindings.textContent = connected
       ? 'Clic / onda: ' + describesInput(profile.wave) + ' · Trama: ' + describesInput(profile.pattern)
       : '';
@@ -125,9 +127,13 @@ export function installGamepad({onMove, onWave, onPattern}) {
       refreshActions(profile, Boolean(pad));
       lastInput.textContent = noInput;
     }
-    if (!pad) return;
+    if (!pad) { onPause(); return; }
     const buttons = Array.from(pad.buttons, pressed);
     const axes = Array.from(pad.axes, (_, index) => axis(pad, index));
+    if (!panel.hidden) {
+      const readings = axes.map((value, i) => `E${i + 1} ${value.toFixed(2)}`).join(' · ');
+      if (axesReadout.textContent !== readings) axesReadout.textContent = readings;
+    }
     const newButton = buttons.findIndex((value, index) => value && !previousButtons[index]);
     const newAxis = axes.findIndex((value, index) =>
       Math.abs(value) >= actionThreshold &&
@@ -144,6 +150,11 @@ export function installGamepad({onMove, onWave, onPattern}) {
     const action = queue[0];
     if (action && !panel.hidden) {
       if (input) {
+        const learningStick = directions.some(([name]) => name === action);
+        if (learningStick && (matches(input, profile.wave) || matches(input, profile.pattern))) {
+          lastInput.textContent = `La entrada ${describesInput(input)} ya está asignada a un botón de acción.`;
+          return;
+        }
         const opposite = action === 'wave' ? 'pattern' : 'wave';
         if ((action === 'wave' || action === 'pattern') && matches(input, profile[opposite])) {
           profile[opposite] = profile[action];
@@ -159,6 +170,7 @@ export function installGamepad({onMove, onWave, onPattern}) {
       return;
     }
     if (!enabled.checked || byId('mapPanel')?.hidden === false) {
+      onPause();
       if (input) lastInput.textContent = `Entrada detectada: ${describesInput(input)}. Control en pausa.`;
       return;
     }

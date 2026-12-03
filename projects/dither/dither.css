@@ -72,3 +72,16 @@ button:hover, .button:hover { background: #38333c; }
 #usbPanel label { display: block; margin: .55rem 0; }
 #usbDevice { max-width: 100%; }
 #usbLearn { color: #ddd2ff; }
+
+#usbCursor {
+  position: fixed;
+  z-index: 2;
+  width: 15px;
+  height: 15px;
+  border: 1px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #181818;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#usbAxes { font: 0.8rem ui-monospace, monospace; color: #ddd2ff; }

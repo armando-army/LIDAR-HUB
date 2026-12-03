@@ -369,6 +369,7 @@ const DitherVeil = ({
   video,
   projection,
   redraw,
+  joystick,
   fit = 'contain',
   mediaScale = 100,
   mediaX = 0,
@@ -542,10 +543,13 @@ const DitherVeil = ({
     const brush = { x: 0, y: 0, px: 0, py: 0 };
     const bursts = [];
 
+    const cursor = document.querySelector('#usbCursor');
+    let swapped = false;
     let resizePending = false;
     const applyLayout = () => {
-      width = Math.max(1, container.clientWidth);
-      height = Math.max(1, container.clientHeight);
+      swapped = projection.swapsDimensions;
+      width = Math.max(1, swapped ? container.clientHeight : container.clientWidth);
+      height = Math.max(1, swapped ? container.clientWidth : container.clientHeight);
       renderer.setSize(width, height);
       viewUniforms.uResolution.value = [canvas.width, canvas.height];
       maskUniforms.uSize.value = [width, height];
@@ -561,7 +565,9 @@ const DitherVeil = ({
         renderer.render({ scene: maskMesh, target: masks[0] });
         previous.forEach(destroyMask);
       }
-      if (!pointer.placed) {
+      if (joystick.active) updateJoystick(false);
+      else if (pointer.screen && pointer.inside) updatePointer(pointer.screen.x, pointer.screen.y, false);
+      else {
         pointer.x = width / 2;
         pointer.y = height / 2;
       }
@@ -811,29 +817,50 @@ const DitherVeil = ({
       };
       img.src = src;
     }
-    const onProjectionChange = () => {
-      if (!projection.inputPoint(pointer.x / width, pointer.y / height)) pointer.inside = false;
-      wake();
-    };
-    redraw.addEventListener('redraw', onProjectionChange);
-
-    const onMove = e => {
-      const rect = container.getBoundingClientRect();
-      const point = projection.inputPoint((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
-      if (!point) { onLeave(); return; }
+    const updatePointer = (x, y, schedule = true) => {
+      pointer.screen = {x, y};
+      const point = projection.inputPoint(x, y);
+      if (!point) { pointer.inside = false; if (schedule) wake(); return false; }
       pointer.x = point.x * width;
       pointer.y = point.y * height;
       pointer.placed = true;
-      if (!pointer.inside) {
-        pointer.inside = true;
-        pointer.fresh = true;
-      }
-      wake();
+      if (!pointer.inside) pointer.fresh = true;
+      pointer.inside = true;
+      if (schedule) wake();
+      return true;
     };
-    const onLeave = () => {
+    const updateJoystick = (schedule = true) => {
+      cursor.hidden = !updatePointer(joystick.x, joystick.y, schedule);
+      cursor.style.left = `${joystick.x * 100}%`;
+      cursor.style.top = `${joystick.y * 100}%`;
+    };
+    const stopJoystick = () => {
+      cursor.hidden = true;
       pointer.inside = false;
       wake();
     };
+    const onProjectionChange = () => {
+      if (swapped !== projection.swapsDimensions) { layout(); return; }
+      if (joystick.active) updateJoystick();
+      else if (pointer.screen && pointer.inside) updatePointer(pointer.screen.x, pointer.screen.y);
+      wake();
+    };
+    const onMove = e => {
+      joystick.active = false;
+      cursor.hidden = true;
+      const rect = container.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      if (updatePointer(x, y)) { joystick.x = x; joystick.y = y; }
+    };
+    const onLeave = () => {
+      if (!joystick.active) { pointer.inside = false; wake(); }
+    };
+    redraw.addEventListener('redraw', onProjectionChange);
+    const onJoystick = () => updateJoystick();
+    redraw.addEventListener('joystick', onJoystick);
+    redraw.addEventListener('joystick-stop', stopJoystick);
+
     const triggerWave = (x, y) => {
       if (!settingsRef.current?.clickBurst) return;
       bursts.push({x, y, start: performance.now()});
@@ -841,7 +868,8 @@ const DitherVeil = ({
       wake();
     };
     const onUsbWave = () => {
-      triggerWave(pointer.placed ? pointer.x : width / 2, pointer.placed ? pointer.y : height / 2);
+      const point = projection.inputPoint(joystick.x, joystick.y);
+      if (point) triggerWave(point.x * width, point.y * height);
     };
     const onDown = e => {
       onMove(e);
@@ -875,6 +903,8 @@ const DitherVeil = ({
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       redraw.removeEventListener('redraw', onProjectionChange);
+      redraw.removeEventListener('joystick', onJoystick);
+      redraw.removeEventListener('joystick-stop', stopJoystick);
       redraw.removeEventListener('wave', onUsbWave);
       if (img) img.onload = null;
       if (video) {
@@ -890,7 +920,7 @@ const DitherVeil = ({
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
-  }, [src, video, projection, redraw]);
+  }, [src, video, projection, redraw, joystick]);
 
   return createElement("div", { ref: containerRef, className: `dither-veil ${className}`.trim(), style });
 };

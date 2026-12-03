@@ -1,5 +1,5 @@
-import { installGamepad } from './gamepad.mjs?v=6';
-import { installProjection } from './projection.mjs?v=2';
+import { installGamepad } from './gamepad.mjs?v=7';
+import { installProjection } from './projection.mjs?v=7';
 
 const picture = document.querySelector('#picture');
 const status = document.querySelector('#status');
@@ -17,6 +17,7 @@ let source = demo;
 let video = null;
 let pendingUpload;
 const redraw = new EventTarget();
+const joystick = {x: 0.5, y: 0.5, active: false};
 let renderEffect = () => {};
 
 function showStatus(message) {
@@ -52,30 +53,15 @@ function settings() {
 }
 
 controls.addEventListener('submit', event => event.preventDefault());
-controls.addEventListener('input', event => {
-  if (event.target.name in placement) placement[event.target.name] = event.target.valueAsNumber;
+controls.addEventListener('input', () => {
   renderEffect();
 });
 controls.addEventListener('reset', () => requestAnimationFrame(() => {
   resetPlacement();
 }));
 
-function syncMediaPlacement(values) {
-  let changed = false;
-  for (const [name, value] of Object.entries(values)) {
-    const input = controls.elements.namedItem(name);
-    placement[name] = Math.min(Number(input.max), Math.max(Number(input.min), value));
-    const quantized = String(Math.round(placement[name]));
-    if (input.value !== quantized) {
-      input.value = quantized;
-      changed = true;
-    }
-  }
-  return changed;
-}
-
 const resetPlacement = () => {
-  syncMediaPlacement({ mediaScale: 100, mediaX: 0, mediaY: 0 });
+  for (const [name, value] of Object.entries(placement)) controls.elements.namedItem(name).value = value;
   renderEffect();
 };
 
@@ -84,7 +70,18 @@ usbToggle.onclick = () => showUsb(usbPanel.hidden);
 document.querySelector('#usbClose').onclick = () => showUsb(false);
 const cancelUsbLearning = installGamepad({
   onMove({x, y}) {
-    if (syncMediaPlacement({mediaX: placement.mediaX + x, mediaY: placement.mediaY + y})) renderEffect();
+    const {clientWidth: width, clientHeight: height} = picture;
+    if (!width || !height) return;
+    const unit = Math.min(width, height) / 100;
+    joystick.x = Math.max(0, Math.min(1, joystick.x + x * unit / width));
+    joystick.y = Math.max(0, Math.min(1, joystick.y + y * unit / height));
+    joystick.active = true;
+    redraw.dispatchEvent(new Event('joystick'));
+  },
+  onPause() {
+    if (!joystick.active) return;
+    joystick.active = false;
+    redraw.dispatchEvent(new Event('joystick-stop'));
   },
   onWave() {
     redraw.dispatchEvent(new Event('wave'));
@@ -198,7 +195,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=4')
+      import('./effect.mjs?v=7')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -208,7 +205,7 @@ async function start() {
       onUncaughtError: () => showStatus('No se pudo iniciar el efecto DITHER.')
     });
     renderEffect = () => root.render(createElement(DitherVeil, {
-      ...settings(), src: source, video, projection, redraw
+      ...settings(), src: source, video, projection, redraw, joystick
     }));
     renderEffect();
     showStatus('');
