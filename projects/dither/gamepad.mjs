@@ -22,6 +22,17 @@ const bindingStrength = (pad, binding) => {
   return Math.max(0, (amount - 0.25) / 0.75);
 };
 
+const actionThreshold = 0.4;
+const matches = (first, second) => 'button' in first
+  ? first.button === second.button
+  : first.axis === second.axis && first.sign === second.sign;
+const describesInput = binding => 'button' in binding
+  ? `botón ${binding.button + 1}`
+  : `eje ${binding.axis + 1} ${binding.sign > 0 ? '+' : '−'}`;
+const activeInput = (binding, buttons, axes) => 'button' in binding
+  ? Boolean(buttons[binding.button])
+  : (axes[binding.axis] || 0) * binding.sign >= actionThreshold;
+
 export function installGamepad({onMove, onWave, onPattern}) {
   const panel = byId('usbPanel');
   const list = byId('usbDevice');
@@ -41,15 +52,10 @@ export function installGamepad({onMove, onWave, onPattern}) {
   let previousPad = '';
   let last = 0;
 
-  function describe(profile, name) {
-    const binding = profile[name];
-    return 'button' in binding ? 'botón ' + (binding.button + 1) : 'eje ' + (binding.axis + 1);
-  }
-
   function refreshActions(profile, connected) {
     for (const id of ['usbStick', 'usbWave', 'usbPattern', 'usbReset']) byId(id).disabled = !connected;
     bindings.textContent = connected
-      ? 'Clic / onda: ' + describe(profile, 'wave') + ' · Trama: ' + describe(profile, 'pattern')
+      ? 'Clic / onda: ' + describesInput(profile.wave) + ' · Trama: ' + describesInput(profile.pattern)
       : '';
   }
 
@@ -123,45 +129,54 @@ export function installGamepad({onMove, onWave, onPattern}) {
     const buttons = Array.from(pad.buttons, pressed);
     const axes = Array.from(pad.axes, (_, index) => axis(pad, index));
     const newButton = buttons.findIndex((value, index) => value && !previousButtons[index]);
-    const newAxis = axes.findIndex((value, index) => Math.abs(value) > 0.65 && Math.abs(previousAxes[index] || 0) < 0.5);
-    const wavePressed = buttons[profile.wave.button] && !previousButtons[profile.wave.button];
-    const patternPressed = buttons[profile.pattern.button] && !previousButtons[profile.pattern.button];
+    const newAxis = axes.findIndex((value, index) =>
+      Math.abs(value) >= actionThreshold &&
+      (previousAxes[index] || 0) * Math.sign(value) < actionThreshold);
+    const input = newButton >= 0 ? {button: newButton}
+      : newAxis >= 0 ? {axis: newAxis, sign: Math.sign(axes[newAxis])} : null;
+    const justPressed = binding => activeInput(binding, buttons, axes) &&
+      !activeInput(binding, previousButtons, previousAxes);
+    const wavePressed = justPressed(profile.wave);
+    const patternPressed = justPressed(profile.pattern);
     previousButtons = buttons;
     previousAxes = axes;
 
     const action = queue[0];
     if (action && !panel.hidden) {
-      const isActionButton = action === 'wave' || action === 'pattern';
-      const binding = newButton >= 0 ? { button: newButton }
-        : !isActionButton && newAxis >= 0 ? { axis: newAxis, sign: Math.sign(axes[newAxis]) } : null;
-      if (binding) {
+      if (input) {
         const opposite = action === 'wave' ? 'pattern' : 'wave';
-        if (isActionButton && profile[opposite].button === newButton) profile[opposite] = profile[action];
-        profile[action] = binding;
+        if ((action === 'wave' || action === 'pattern') && matches(input, profile[opposite])) {
+          profile[opposite] = profile[action];
+        }
+        profile[action] = input;
         profiles[id] = profile;
         save();
         queue.shift();
         prompt();
         refreshActions(profile, true);
-        if (newButton >= 0) lastInput.textContent = `Botón ${newButton + 1} detectado y asignado.`;
+        lastInput.textContent = `Entrada asignada: ${describesInput(input)}.`;
       }
       return;
     }
     if (!enabled.checked || byId('mapPanel')?.hidden === false) {
-      if (newButton >= 0) lastInput.textContent = `Botón ${newButton + 1} detectado. Control en pausa.`;
+      if (input) lastInput.textContent = `Entrada detectada: ${describesInput(input)}. Control en pausa.`;
       return;
     }
     const hasCustomStick = directions.some(([name]) => profiles[id]?.[name]);
-    const strength = (name, dpad) => Math.max(bindingStrength(pad, profile[name]),
-      !hasCustomStick && pad.mapping === 'standard' ? Number(pressed(pad.buttons[dpad])) : 0);
+    const reserved = binding => matches(binding, profile.wave) || matches(binding, profile.pattern);
+    const strength = (name, dpad) => Math.max(
+      reserved(profile[name]) ? 0 : bindingStrength(pad, profile[name]),
+      !hasCustomStick && pad.mapping === 'standard' && !reserved({button: dpad})
+        ? Number(pressed(pad.buttons[dpad])) : 0
+    );
     const x = strength('right', 15) - strength('left', 14);
     const y = strength('down', 13) - strength('up', 12);
     if (x || y) onMove({x: x * dt * 55, y: y * dt * 55});
     if (wavePressed) onWave();
     if (patternPressed) onPattern();
-    if (newButton >= 0) {
-      const actionName = wavePressed ? 'Clic / onda' : patternPressed ? 'Cambio de trama' : 'Sin acción asignada';
-      lastInput.textContent = `Botón ${newButton + 1} · ${actionName}`;
+    if (input) {
+      const actionName = wavePressed ? 'Clic / onda' : patternPressed ? 'Cambio de trama' : 'Sin acción de onda o trama';
+      lastInput.textContent = `Entrada: ${describesInput(input)} · ${actionName}`;
     }
   }
 
