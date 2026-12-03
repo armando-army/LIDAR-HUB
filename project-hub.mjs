@@ -1,5 +1,5 @@
 const builtins=[
- {id:'dither',title:'DITHER',subtitle:'Tramado interactivo · revelado por movimiento',url:'projects/dither/',thumbnail:'thumbnails/dither.jpg',standalone:true},
+ {id:'lines-and-waves',title:'LINES AND WAVES',subtitle:'Ondas interactivas · texto editable y OBJ',url:'projects/lines-and-waves.html',thumbnail:'thumbnails/lines-and-waves.svg',ready:true},
  {id:'text-scroll-distort',title:'TEXT SCROLL DISTORT',subtitle:'Texto en movimiento · voz, distorsión y mapping',url:'projects/text-scroll-distort/',thumbnail:'thumbnails/text-scroll-distort.png',standalone:true},
  {id:'ecos-y-palabras',title:'ECOS Y PALABRAS',subtitle:'Ondas luminosas · palabras en movimiento · mapping',url:'projects/ecos-y-palabras.html',thumbnail:'thumbnails/ecos-y-palabras.jpg',standalone:true},
  {id:'honesty-luck',title:'HONESTY / LUCK · Micrófono',subtitle:'Voz · texto reactivo y mapping de proyección',url:'projects/honesty-luck/',thumbnail:'thumbnails/honesty-luck.png?v=2',crop:'honesty-luck',standalone:true},
