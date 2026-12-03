@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#151418">
+  <title>DITHER · LiDAR Hub</title>
+  <link rel="stylesheet" href="dither.css">
+  <script type="importmap">
+    {"imports":{"react":"https://esm.sh/react@19.2.0","react-dom/client":"https://esm.sh/react-dom@19.2.0/client?external=react","ogl":"https://esm.sh/ogl@1.0.11"}}
+  </script>
+</head>
+<body>
+  <main id="stage" aria-label="Imagen con tramado interactivo">
+    <div id="picture"></div>
+    <p id="status" role="status">Cargando DITHER…</p>
+  </main>
+  <header id="toolbar">
+    <h1>DITHER</h1>
+    <label class="button upload">Cargar imagen<input type="file" id="file" accept="image/*"></label>
+    <button type="button" id="toggle" aria-expanded="false" aria-controls="controls">Ajustes</button>
+    <button type="button" id="fullscreen">Pantalla completa</button>
+  </header>
+  <form id="controls" aria-label="Ajustes de DITHER" hidden>
+    <label>Tramado <select name="pattern">
+      <option value="bayer">Bayer</option><option value="noise">Ruido azul</option>
+      <option value="atkinson">Atkinson</option><option value="floyd" selected>Floyd–Steinberg</option>
+      <option value="lines">Líneas</option>
+    </select></label>
+    <label>Encuadre <select name="fit"><option value="contain">Imagen completa</option><option value="cover">Llenar pantalla</option></select></label>
+    <label>Paleta <select name="palette"><option value="duotone">Dos tonos</option><option value="rgb">RGB</option></select></label>
+    <label>Celda <input type="range" name="pixelSize" min="2" max="24" value="3"><output></output></label>
+    <label>Niveles <input type="range" name="levels" min="2" max="8" value="2"><output></output></label>
+    <label>Contraste <input type="range" name="contrast" min="0.5" max="2.5" value="1.15" step="0.05"><output></output></label>
+    <label>Brillo <input type="range" name="brightness" min="-0.5" max="0.5" value="0" step="0.025"><output></output></label>
+    <label>Radio <input type="range" name="revealRadius" min="20" max="600" value="200"><output></output></label>
+    <label>Suavidad <input type="range" name="softness" min="0.05" max="1" value="0.6" step="0.05"><output></output></label>
+    <label>Estela <input type="range" name="linger" min="0.1" max="5" value="1" step="0.1"><output></output></label>
+    <label>Tinta <input type="color" name="inkColor" value="#120f17"></label>
+    <label>Papel <input type="color" name="paperColor" value="#f4f1ea"></label>
+    <label class="check"><input type="checkbox" name="reverse"> Invertir revelado</label>
+    <label class="check"><input type="checkbox" name="wander"> Movimiento automático</label>
+    <label class="check"><input type="checkbox" name="clickBurst" checked> Onda con clic</label>
+    <footer>
+      <button type="reset">Restablecer ajustes</button>
+      <a href="https://reactbits.dev/animations/dither-veil" target="_blank" rel="noopener">Dither Veil · React Bits</a>
+    </footer>
+  </form>
+  <script src="../../sdk/lidar-pointer.js"></script>
+  <script type="module" src="dither.mjs"></script>
+</body>
+</html>

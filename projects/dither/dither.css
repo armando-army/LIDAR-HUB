@@ -1,0 +1,60 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.35 system-ui, sans-serif;
+  background: #151418;
+  color: #f4f1ea;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+#stage, #picture, .dither-veil { position: fixed; inset: 0; overflow: hidden; }
+.dither-veil { touch-action: none; }
+#status { position: absolute; inset: auto 1rem 1rem; margin: auto; width: fit-content; background: #151418; padding: .55rem .8rem; pointer-events: none; }
+#toolbar, #controls {
+  position: fixed;
+  z-index: 1;
+  background: #151418ef;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+}
+#toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  inset: 1rem auto auto 1rem;
+  max-width: calc(100% - 2rem);
+  padding: .5rem;
+}
+h1 { margin: 0 .5rem; font: 700 .85rem/1 ui-monospace, monospace; letter-spacing: .16em; }
+button, .button, select {
+  font: inherit;
+  background: #28252b;
+  color: inherit;
+  border: 1px solid #ffffff40;
+  border-radius: 4px;
+  padding: .4rem .65rem;
+}
+button, .button { cursor: pointer; }
+button:hover, .button:hover { background: #38333c; }
+.upload { position: relative; }
+.upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+:focus-visible, .upload:focus-within { outline: 2px solid #bfb0ff; outline-offset: 2px; }
+#controls {
+  inset: 4.6rem auto auto 1rem;
+  width: min(23rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 5.6rem);
+  overflow: auto;
+  padding: .75rem;
+}
+#controls label { display: grid; gap: .5rem; grid-template-columns: 5.1rem 1fr auto; align-items: center; margin-block: .4rem; }
+#controls input[type="range"] { min-width: 0; width: 100%; }
+#controls input[type="color"] { width: 100%; }
+#controls select { min-width: 0; }
+#controls output { min-width: 2.65rem; text-align: right; font-variant-numeric: tabular-nums; }
+#controls .check { display: flex; }
+#controls footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
+#controls a { color: #ddd2ff; }
+@media (max-width: 420px) {
+  #controls { top: 7rem; max-height: calc(100dvh - 8rem); }
+}
