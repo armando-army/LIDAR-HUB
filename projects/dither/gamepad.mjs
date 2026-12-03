@@ -10,8 +10,8 @@ const defaults = {
 
 // The tested 0079:0006 encoder presents the mounted stick on rotated axes.
 const arcadeStick = {
-  left: {axis: 1, sign: 1}, right: {axis: 1, sign: -1},
-  up: {axis: 0, sign: -1}, down: {axis: 0, sign: 1}
+  left: {axis: 0, sign: 1}, right: {axis: 0, sign: -1},
+  up: {axis: 1, sign: 1}, down: {axis: 1, sign: -1}
 };
 const isArcade = id => /\b0079\b.*\b0006\b/i.test(id);
 const key = 'dither.gamepad.v1';
