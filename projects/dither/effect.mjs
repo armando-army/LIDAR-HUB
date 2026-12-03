@@ -834,12 +834,21 @@ const DitherVeil = ({
       pointer.inside = false;
       wake();
     };
+    const triggerWave = (x, y) => {
+      if (!settingsRef.current?.clickBurst) return;
+      bursts.push({x, y, start: performance.now()});
+      if (bursts.length > MAX_BURSTS) bursts.shift();
+      wake();
+    };
+    const onUsbWave = () => {
+      triggerWave(pointer.placed ? pointer.x : width / 2, pointer.placed ? pointer.y : height / 2);
+    };
     const onDown = e => {
       onMove(e);
-      if (!pointer.inside || !settingsRef.current?.clickBurst || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      bursts.push({ x: pointer.x, y: pointer.y, start: performance.now() });
-      if (bursts.length > MAX_BURSTS) bursts.shift();
+      if (!pointer.inside || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      triggerWave(pointer.x, pointer.y);
     };
+    redraw.addEventListener('wave', onUsbWave);
     container.addEventListener('pointermove', onMove, { passive: true });
     container.addEventListener('pointerenter', onMove, { passive: true });
     container.addEventListener('pointerdown', onDown, { passive: true });
@@ -866,6 +875,7 @@ const DitherVeil = ({
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       redraw.removeEventListener('redraw', onProjectionChange);
+      redraw.removeEventListener('wave', onUsbWave);
       if (img) img.onload = null;
       if (video) {
         video.removeEventListener('play', wake);

@@ -1,4 +1,4 @@
-import { installGamepad } from './gamepad.mjs?v=3';
+import { installGamepad } from './gamepad.mjs?v=4';
 import { installProjection } from './projection.mjs?v=2';
 
 const picture = document.querySelector('#picture');
@@ -82,12 +82,18 @@ const resetPlacement = () => {
 document.querySelector('#resetMedia').onclick = resetPlacement;
 usbToggle.onclick = () => showUsb(usbPanel.hidden);
 document.querySelector('#usbClose').onclick = () => showUsb(false);
-const cancelUsbLearning = installGamepad(({x, y, scale}) => {
-  if (syncMediaPlacement({
-    mediaX: placement.mediaX + x,
-    mediaY: placement.mediaY + y,
-    mediaScale: placement.mediaScale + scale
-  })) renderEffect();
+const cancelUsbLearning = installGamepad({
+  onMove({x, y}) {
+    if (syncMediaPlacement({mediaX: placement.mediaX + x, mediaY: placement.mediaY + y})) renderEffect();
+  },
+  onWave() {
+    redraw.dispatchEvent(new Event('wave'));
+  },
+  onPattern() {
+    const pattern = controls.elements.namedItem('pattern');
+    pattern.selectedIndex = (pattern.selectedIndex + 1) % pattern.options.length;
+    renderEffect();
+  }
 });
 toggle.addEventListener('click', () => showControls(controls.hidden));
 new ResizeObserver(() => {
@@ -192,7 +198,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=3')
+      import('./effect.mjs?v=4')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');

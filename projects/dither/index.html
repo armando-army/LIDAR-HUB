@@ -62,17 +62,17 @@
     <p id="usbStatus" role="status">Conectá la controladora y accioná la palanca o un botón.</p>
     <label>Controladora <select id="usbDevice" aria-label="Controladora"></select></label>
     <label><input id="usbEnabled" type="checkbox" checked> Activar control USB</label>
-    <p>La palanca desplaza la imagen o el video. Los dos botones cambian la escala.</p>
+    <p>La palanca desplaza la imagen o el video. Un botón dispara la onda y el otro cambia la trama.</p>
     <div class="usb-actions">
       <button type="button" id="usbStick">Calibrar palanca</button>
-      <button type="button" id="usbSmaller">Asignar reducir</button>
-      <button type="button" id="usbLarger">Asignar ampliar</button>
+      <button type="button" id="usbWave">Asignar clic / onda</button>
+      <button type="button" id="usbPattern">Asignar cambio de trama</button>
     </div>
     <p id="usbBindings"></p>
     <p id="usbLearn" role="status" hidden></p>
     <button type="button" id="usbReset">Restablecer asignaciones</button>
   </section>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs?v=3"></script>
+  <script type="module" src="dither.mjs?v=4"></script>
 </body>
 </html>

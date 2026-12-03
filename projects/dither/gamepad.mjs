@@ -5,7 +5,7 @@ const directions = [
 const defaults = {
   left: { axis: 0, sign: -1 }, right: { axis: 0, sign: 1 },
   up: { axis: 1, sign: -1 }, down: { axis: 1, sign: 1 },
-  smaller: { button: 0 }, larger: { button: 1 }
+  wave: { button: 0 }, pattern: { button: 1 }
 };
 
 const key = 'dither.gamepad.v1';
@@ -21,7 +21,7 @@ const bindingStrength = (pad, binding) => {
   return Math.max(0, (amount - 0.25) / 0.75);
 };
 
-export function installGamepad(onTransform) {
+export function installGamepad({onMove, onWave, onPattern}) {
   const panel = byId('usbPanel');
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
@@ -36,8 +36,6 @@ export function installGamepad(onTransform) {
   let previousButtons = [];
   let previousAxes = [];
   let previousPad = '';
-  let previousZoom = 0;
-  let zoomAt = 0;
   let last = 0;
 
   function describe(profile, name) {
@@ -46,9 +44,9 @@ export function installGamepad(onTransform) {
   }
 
   function refreshActions(profile, connected) {
-    for (const id of ['usbStick', 'usbSmaller', 'usbLarger', 'usbReset']) byId(id).disabled = !connected;
+    for (const id of ['usbStick', 'usbWave', 'usbPattern', 'usbReset']) byId(id).disabled = !connected;
     bindings.textContent = connected
-      ? 'Reducir: ' + describe(profile, 'smaller') + ' · Ampliar: ' + describe(profile, 'larger')
+      ? 'Clic / onda: ' + describe(profile, 'wave') + ' · Trama: ' + describe(profile, 'pattern')
       : '';
   }
 
@@ -61,14 +59,14 @@ export function installGamepad(onTransform) {
     const action = queue[0];
     learn.hidden = !action;
     if (!action) return;
-    learn.textContent = action === 'smaller' || action === 'larger'
-      ? 'Presioná el botón para ' + (action === 'smaller' ? 'reducir.' : 'ampliar.')
+    learn.textContent = action === 'wave' || action === 'pattern'
+      ? 'Presioná el botón para ' + (action === 'wave' ? 'disparar la onda.' : 'cambiar la trama.')
       : 'Mové la palanca hacia ' + directions.find(([name]) => name === action)[1] + '.';
   }
 
   byId('usbStick').onclick = () => { queue = directions.map(([name]) => name); prompt(); };
-  byId('usbSmaller').onclick = () => { queue = ['smaller']; prompt(); };
-  byId('usbLarger').onclick = () => { queue = ['larger']; prompt(); };
+  byId('usbWave').onclick = () => { queue = ['wave']; prompt(); };
+  byId('usbPattern').onclick = () => { queue = ['pattern']; prompt(); };
   list.onchange = () => { selected = list.value; cancel(); };
   enabled.onchange = cancel;
   byId('usbReset').onclick = () => {
@@ -107,13 +105,15 @@ export function installGamepad(onTransform) {
     }
     const pad = pads.find(value => String(value.index) === selected);
     const id = pad ? JSON.stringify([pad.id, pad.axes.length, pad.buttons.length]) : '';
-    const profile = { ...defaults, ...profiles[id] };
+    // Keep the original physical buttons when upgrading existing assignments.
+    const {smaller, larger, wave, pattern, ...stick} = profiles[id] || {};
+    const profile = {...defaults, ...stick, wave: wave ?? smaller ?? defaults.wave,
+      pattern: pattern ?? larger ?? defaults.pattern};
     if (previousPad !== id || pad?.index !== tick.previousIndex) {
       previousPad = id;
       tick.previousIndex = pad?.index;
       previousButtons = pad?.buttons.map((_, index) => pressed(pad, index)) || [];
       previousAxes = pad?.axes.map((_, index) => axis(pad, index)) || [];
-      previousZoom = 0;
       refreshActions(profile, Boolean(pad));
     }
     if (!pad) return;
@@ -121,17 +121,19 @@ export function installGamepad(onTransform) {
     const axes = pad.axes.map((_, index) => axis(pad, index));
     const newButton = buttons.findIndex((value, index) => value && !previousButtons[index]);
     const newAxis = axes.findIndex((value, index) => Math.abs(value) > 0.65 && Math.abs(previousAxes[index] || 0) < 0.5);
+    const wavePressed = buttons[profile.wave.button] && !previousButtons[profile.wave.button];
+    const patternPressed = buttons[profile.pattern.button] && !previousButtons[profile.pattern.button];
     previousButtons = buttons;
     previousAxes = axes;
 
     const action = queue[0];
     if (action && !panel.hidden) {
-      const zoomButton = action === 'smaller' || action === 'larger';
+      const isActionButton = action === 'wave' || action === 'pattern';
       const binding = newButton >= 0 ? { button: newButton }
-        : !zoomButton && newAxis >= 0 ? { axis: newAxis, sign: Math.sign(axes[newAxis]) } : null;
+        : !isActionButton && newAxis >= 0 ? { axis: newAxis, sign: Math.sign(axes[newAxis]) } : null;
       if (binding) {
-        const opposite = action === 'smaller' ? 'larger' : 'smaller';
-        if (zoomButton && profile[opposite].button === newButton) profile[opposite] = profile[action];
+        const opposite = action === 'wave' ? 'pattern' : 'wave';
+        if (isActionButton && profile[opposite].button === newButton) profile[opposite] = profile[action];
         profile[action] = binding;
         profiles[id] = profile;
         save();
@@ -139,11 +141,9 @@ export function installGamepad(onTransform) {
         prompt();
         refreshActions(profile, true);
       }
-      previousZoom = 0;
       return;
     }
     if (!enabled.checked || byId('mapPanel')?.hidden === false) {
-      previousZoom = 0;
       return;
     }
     const hasCustomStick = directions.some(([name]) => profiles[id]?.[name]);
@@ -151,16 +151,12 @@ export function installGamepad(onTransform) {
       !hasCustomStick && pad.mapping === 'standard' ? Number(pressed(pad, dpad)) : 0);
     const x = strength('right', 15) - strength('left', 14);
     const y = strength('down', 13) - strength('up', 12);
-    const zoom = Number(pressed(pad, profile.larger.button)) - Number(pressed(pad, profile.smaller.button));
-    let scale = 0;
-    if (zoom && (zoom !== previousZoom || now >= zoomAt)) {
-      scale = zoom * 5;
-      zoomAt = now + (zoom !== previousZoom ? 340 : 100);
-    }
-    previousZoom = zoom;
-    if (x || y || scale) onTransform({ x: x * dt * 55, y: y * dt * 55, scale });
+    if (x || y) onMove({x: x * dt * 55, y: y * dt * 55});
+    if (wavePressed) onWave();
+    if (patternPressed) onPattern();
   }
 
+  refreshActions(defaults, false);
   requestAnimationFrame(tick);
   return cancel;
 }
