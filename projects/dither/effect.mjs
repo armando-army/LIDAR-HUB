@@ -248,6 +248,7 @@ uniform sampler2D tNoise;
 uniform sampler2D tDiffused;
 uniform vec2 uResolution;
 uniform vec2 uCover;
+uniform vec2 uMediaOffset;
 uniform float uLod;
 uniform float uCell;
 uniform int uPattern;
@@ -289,7 +290,7 @@ float engraving(vec2 cell) {
 }
 
 vec2 imageUv(vec2 uv) {
-  return (uv - 0.5) * uCover + 0.5;
+  return (uv - 0.5 - uMediaOffset) * uCover + 0.5;
 }
 
 float within(vec2 p) {
@@ -369,6 +370,9 @@ const DitherVeil = ({
   projection,
   redraw,
   fit = 'contain',
+  mediaScale = 100,
+  mediaX = 0,
+  mediaY = 0,
   pattern = 'floyd',
   pixelSize = 2,
   levels = 2,
@@ -395,6 +399,9 @@ const DitherVeil = ({
   useEffect(() => {
     settingsRef.current = {
       fit,
+      mediaScale,
+      mediaX,
+      mediaY,
       pattern,
       pixelSize,
       levels,
@@ -483,6 +490,7 @@ const DitherVeil = ({
       tDiffused: { value: diffusedTexture },
       uResolution: { value: [1, 1] },
       uCover: { value: [1, 1] },
+      uMediaOffset: { value: [0, 0] },
       uLod: { value: 0 },
       uCell: { value: 3 },
       uPattern: { value: 0 },
@@ -575,6 +583,9 @@ const DitherVeil = ({
         s.contrast,
         s.brightness,
         s.fit,
+        s.mediaScale,
+        s.mediaX,
+        s.mediaY,
         videoFrame,
         cols,
         rows,
@@ -593,8 +604,8 @@ const DitherVeil = ({
       const [mr, mg, mb] = viewUniforms.uMatte.value;
       samplerContext.fillStyle = `rgb(${mr * 255}, ${mg * 255}, ${mb * 255})`;
       samplerContext.fillRect(0, 0, cols, rows);
-      const sx = (0.5 - 0.5 * cx) * iw;
-      const sy = (0.5 - 0.5 * cy) * ih;
+      const sx = (0.5 - (0.5 + s.mediaX / 100) * cx) * iw;
+      const sy = (0.5 - (0.5 + s.mediaY / 100) * cy) * ih;
       const sw = ((cols * cell) / canvas.width) * cx * iw;
       const sh = ((rows * cell) / canvas.height) * cy * ih;
       const x0 = Math.max(sx, 0);
@@ -712,7 +723,8 @@ const DitherVeil = ({
           mediaWidth(),
           mediaHeight(),
           s.fit === 'contain'
-        );
+        ).map(value => value * 100 / s.mediaScale);
+        viewUniforms.uMediaOffset.value = [s.mediaX / 100, -s.mediaY / 100];
       }
       let patternIndex = ORDERED[s.pattern] ?? 0;
       if (KERNELS[s.pattern]) {

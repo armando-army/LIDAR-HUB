@@ -1,9 +1,13 @@
+import { installGamepad } from './gamepad.mjs?v=3';
 import { installProjection } from './projection.mjs?v=2';
 
 const picture = document.querySelector('#picture');
 const status = document.querySelector('#status');
 const toolbar = document.querySelector('#toolbar');
 const controls = document.querySelector('#controls');
+const usbPanel = document.querySelector('#usbPanel');
+const usbToggle = document.querySelector('#usbToggle');
+const placement = { mediaScale: 100, mediaX: 0, mediaY: 0 };
 const toggle = document.querySelector('#toggle');
 const playback = document.querySelector('#playback');
 const file = document.querySelector('#file');
@@ -20,7 +24,15 @@ function showStatus(message) {
   status.hidden = !message;
 }
 
+function showUsb(open) {
+  usbPanel.hidden = !open;
+  usbToggle.setAttribute('aria-expanded', String(open));
+  if (open) showControls(false);
+  else cancelUsbLearning();
+}
+
 function showControls(open) {
+  if (open) showUsb(false);
   controls.hidden = !open;
   toggle.setAttribute('aria-expanded', String(open));
 }
@@ -31,7 +43,7 @@ function settings() {
     if (!input.name) continue;
     if (input.type === 'range') {
       options[input.name] = input.valueAsNumber;
-      input.nextElementSibling.value = input.value;
+      input.nextElementSibling.value = input.value + (input.name in placement ? '%' : '');
     } else {
       options[input.name] = input.type === 'checkbox' ? input.checked : input.value;
     }
@@ -40,8 +52,43 @@ function settings() {
 }
 
 controls.addEventListener('submit', event => event.preventDefault());
-controls.addEventListener('input', () => renderEffect());
-controls.addEventListener('reset', () => requestAnimationFrame(renderEffect));
+controls.addEventListener('input', event => {
+  if (event.target.name in placement) placement[event.target.name] = event.target.valueAsNumber;
+  renderEffect();
+});
+controls.addEventListener('reset', () => requestAnimationFrame(() => {
+  resetPlacement();
+}));
+
+function syncMediaPlacement(values) {
+  let changed = false;
+  for (const [name, value] of Object.entries(values)) {
+    const input = controls.elements.namedItem(name);
+    placement[name] = Math.min(Number(input.max), Math.max(Number(input.min), value));
+    const quantized = String(Math.round(placement[name]));
+    if (input.value !== quantized) {
+      input.value = quantized;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+const resetPlacement = () => {
+  syncMediaPlacement({ mediaScale: 100, mediaX: 0, mediaY: 0 });
+  renderEffect();
+};
+
+document.querySelector('#resetMedia').onclick = resetPlacement;
+usbToggle.onclick = () => showUsb(usbPanel.hidden);
+document.querySelector('#usbClose').onclick = () => showUsb(false);
+const cancelUsbLearning = installGamepad(({x, y, scale}) => {
+  if (syncMediaPlacement({
+    mediaX: placement.mediaX + x,
+    mediaY: placement.mediaY + y,
+    mediaScale: placement.mediaScale + scale
+  })) renderEffect();
+});
 toggle.addEventListener('click', () => showControls(controls.hidden));
 new ResizeObserver(() => {
   const bottom = toolbar.getBoundingClientRect().bottom;
@@ -53,6 +100,7 @@ const projection = installProjection({
   onMode: hide => {
     toolbar.hidden = hide;
     showControls(false);
+    showUsb(false);
   },
   onError: showStatus
 });
@@ -144,7 +192,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=2')
+      import('./effect.mjs?v=3')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');

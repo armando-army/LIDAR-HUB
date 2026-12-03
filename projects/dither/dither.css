@@ -10,7 +10,7 @@ body { margin: 0; }
 #stage, #picture, .dither-veil { position: fixed; inset: 0; overflow: hidden; }
 .dither-veil { touch-action: none; }
 #status { position: absolute; inset: auto 1rem 1rem; margin: auto; width: fit-content; background: #151418; padding: .55rem .8rem; pointer-events: none; }
-#toolbar, #controls {
+#toolbar, #controls, #usbPanel {
   position: fixed;
   z-index: 1;
   background: #151418ef;
@@ -57,3 +57,18 @@ button:hover, .button:hover { background: #38333c; }
 #controls a { color: #ddd2ff; }
 .dither-projection-full #picture { opacity: 0; }
 .dither-full-window { position: fixed; inset: 0; background: #000; }
+
+#controls fieldset { margin: .75rem 0; padding: .35rem .55rem .65rem; border: 1px solid #ffffff40; }
+#usbPanel {
+  inset: var(--settings-top, 4.6rem) auto auto 1rem;
+  width: min(25rem, calc(100% - 2rem));
+  max-height: calc(100dvh - var(--settings-top, 4.6rem) - 1rem);
+  overflow: auto;
+  padding: .8rem;
+}
+#usbPanel header, .usb-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+#usbPanel header { justify-content: space-between; }
+#usbPanel h2 { margin: 0; font-size: 1rem; }
+#usbPanel label { display: block; margin: .55rem 0; }
+#usbDevice { max-width: 100%; }
+#usbLearn { color: #ddd2ff; }
