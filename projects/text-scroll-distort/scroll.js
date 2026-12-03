@@ -6,7 +6,12 @@ const canvas = byId('glcanvas');
 const projectionView = byId('projectionView');
 const statusLabel = byId('status');
 const mapper = createProjectionMapper(work, 'text-scroll-distort.projection.v1');
-const renderProjection = createProjectionRenderer(projectionView, mapper);
+const fourOutputs = createFourOutputs(work);
+const renderProjection = createProjectionRenderer(projectionView, {
+  get active() { return !fourOutputs.active && mapper.active; },
+  get mesh() { return mapper.mesh; },
+  get placement() { return mapper.placement; }
+});
 const isFullscreen = () => document.fullscreenElement === work || work.classList.contains('clean-view');
 const settingsKey = 'text-scroll-distort.settings.v1';
 const ranges = {
@@ -140,8 +145,8 @@ let fontRevision = 0;
 document.fonts.load('16px "Press Start 2P"').then(() => { fontRevision++; }).catch(console.warn);
 
 function geometry() {
-  const width = work.clientWidth || 1;
-  const height = work.clientHeight || 1;
+  const width = fourOutputs.active ? panoramicSize.width : work.clientWidth || 1;
+  const height = fourOutputs.active ? panoramicSize.height : work.clientHeight || 1;
   const size = height * settings.size / 100;
   const spacing = size * settings.spacing / 100;
   const typeface = typefaces[activeTypeface()];
@@ -532,6 +537,10 @@ byId('source').onchange = event => {
 window.addEventListener('pagehide', () => { if (speechSession) stopMicrophone(); });
 
 async function enterFullscreen(editing) {
+  if (editing && fourOutputs.active) {
+    byId('wall-message').textContent = 'Usá Mapping en cada ventana de salida para calibrarla.';
+    return;
+  }
   if (!isFullscreen()) {
     try { await work.requestFullscreen(); }
     catch { work.classList.add('clean-view'); }
@@ -602,7 +611,7 @@ function loadPatch() {
     patch:graph,
     containerElement:byId('canvascontainer'),
     glCanvasId:'glcanvas',
-    glCanvasResizeToWindow:true,
+    glCanvasResizeToWindow:false,
     doRequestAnimation:false,
     canvas:{powerPreference:'high-performance', alpha:true, premultipliedAlpha:true, preserveDrawingBuffer:true},
     onFinishedLoading:() => { if (statusLabel.textContent !== storageError) statusLabel.textContent = ''; },
@@ -622,6 +631,7 @@ function loadPatch() {
   const resolution = port('gby5valbw', 'value');
   let texture;
   let lastAmount = -1;
+  let cablesSize;
 
   blend.onTriggered = function (...args) {
     if (settings.effect === 'cables' && settings.distortion > 0) {
@@ -645,13 +655,21 @@ function loadPatch() {
       resolution.set(164 + 4 * Math.round(119 * (1 - amount) ** 2));
       lastAmount = amount;
     }
-    if (amount > 0 && (!paused || amountChanged)) patch.renderloop.renderFrame(time);
+    const size = fourOutputs.active ? [mask.width, mask.height] : [work.clientWidth, work.clientHeight];
+    const sizeChanged = size.join(':') !== cablesSize;
+    if (amount > 0) {
+      if (sizeChanged) {
+        patch.cgl.setSize(...size);
+        cablesSize = size.join(':');
+      }
+      if (!paused || amountChanged || sizeChanged) patch.renderloop.renderFrame(time);
+    }
     const effect = settings.effect === 'cables' ? 0 : ['glitch','wave','pixel','data'].indexOf(settings.effect) + 1;
     renderProjection(amount > 0 ? canvas : mask, colors.background, colors.ink, settings.mirrored,
       mask.width, mask.height, effect, settings.distortion / 100, animationTime, settings.direction === 'left' ? -1 : 1);
-    requestAnimationFrame(frame);
+    fourOutputs.publish(projectionView);
   }
-  requestAnimationFrame(frame);
+  fourOutputs.start(frame);
 }
 
 try { loadPatch(); }

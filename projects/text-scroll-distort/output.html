@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salida · Text Scroll Distort</title>
+<link rel="stylesheet" href="stage.css?v=5">
+</head>
+<body>
+<main id="work">
+  <canvas id="projectionView" tabindex="0" aria-label="Salida de proyección"></canvas>
+  <div id="output-number" aria-hidden="true" hidden></div>
+  <div id="mapOverlay" class="map-overlay" hidden>
+    <canvas id="mapGrid" aria-hidden="true"></canvas>
+    <div id="mapPins"></div>
+  </div>
+  <section id="mapPanel" class="map-panel" aria-label="Controles de mapping" hidden>
+    <div class="map-heading"><h2>Mapping</h2><button id="mapHide" type="button">Ocultar · M</button></div>
+    <div class="buttons">
+      <button id="mapAdd" type="button" aria-pressed="false">Añadir punto</button>
+      <button id="mapRemove" type="button" disabled>Quitar punto</button>
+      <button id="mapReset" type="button">Restablecer</button>
+    </div>
+    <div class="map-transform" aria-label="Ajuste global de la proyección">
+      <div class="control">
+        <label for="mapScale">Escala</label><output id="mapScaleValue" for="mapScale">100%</output>
+        <input id="mapScale" type="range" min="25" max="200" step="1" value="100">
+      </div>
+      <div class="control">
+        <label for="mapX">Posición X</label><output id="mapXValue" for="mapX">0%</output>
+        <input id="mapX" type="range" min="-75" max="75" step="1" value="0">
+      </div>
+      <div class="control">
+        <label for="mapY">Posición Y</label><output id="mapYValue" for="mapY">0%</output>
+        <input id="mapY" type="range" min="-75" max="75" step="1" value="0">
+      </div>
+    </div>
+    <div class="options">
+      <label><input id="mapGuides" type="checkbox" checked> Ver guías</label>
+      <button id="mapExit" type="button">Salir de pantalla completa</button>
+    </div>
+    <p id="mapStatus" class="status" role="status"></p>
+  </section>
+  <nav class="output-controls" aria-label="Controles de salida">
+    <strong id="output-label">Salida</strong>
+    <button type="button" id="output-fullscreen" aria-keyshortcuts="F">Pantalla completa · F</button>
+    <button type="button" id="output-mapping" aria-keyshortcuts="M">Mapping · M</button>
+    <span id="output-status" role="status">Esperando conexión…</span>
+  </nav>
+</main>
+<script src="projection.js?v=5"></script>
+<script src="four-outputs.js?v=5"></script>
+<script>
+const byId = id => document.getElementById(id);
+const outputNumber = Number(new URLSearchParams(location.search).get('n'));
+if (Number.isInteger(outputNumber) && outputNumber >= 1 && outputNumber <= outputCount) {
+  startFourOutput(outputNumber);
+} else {
+  byId('output-status').textContent = 'Abrí esta salida desde el panel 4 salidas.';
+}
+</script>
+</body>
+</html>

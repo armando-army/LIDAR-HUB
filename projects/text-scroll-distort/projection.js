@@ -381,7 +381,7 @@ function createProjectionMapper(stage, storageKey) {
   };
 }
 
-function createProjectionRenderer(output, mapper) {
+function createProjectionRenderer(output, mapper, colorSource = false) {
  let gl, program, buffer, texture, position, uv, placement, backgroundColor, textColor, mirror, visual, dimensions, glyphs, previousMesh;
  function init() {
   gl = output.getContext('webgl', {alpha:false, antialias:true});
@@ -458,6 +458,10 @@ function createProjectionRenderer(output, mapper) {
     }
     void main() {
       vec2 samplePoint = vec2(mirrored ? 1. - texCoord.x : texCoord.x, texCoord.y);
+      if (${colorSource ? 'true' : 'false'}) {
+        gl_FragColor = texture2D(image, samplePoint);
+        return;
+      }
       float effect = visual.x, amount = visual.y, time = visual.z, direction = visual.w;
       float mask = sampleMask(samplePoint);
       if (amount > 0. && effect == 1.) {
