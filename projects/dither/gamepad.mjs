@@ -13,8 +13,6 @@ const arcadeStick = {
   left: {axis: 0, sign: 1}, right: {axis: 0, sign: -1},
   up: {axis: 1, sign: 1}, down: {axis: 1, sign: -1}
 };
-const arcadeActions = {wave: {axis: 1, sign: -1}, pattern: {axis: 1, sign: 1}};
-const priorityKey = 'dither.gamepad.buttonPriority';
 const isArcade = id => /\b0079\b.*\b0006\b/i.test(id);
 const key = 'dither.gamepad.v1';
 const byId = id => document.getElementById(id);
@@ -47,7 +45,6 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   const panel = byId('usbPanel');
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
-  const priority = byId('usbButtonPriority');
   const rotate = byId('usbRotateStick');
   const rotationKey = 'dither.gamepad.stickTurns';
   let turns = 0;
@@ -62,7 +59,6 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     try { localStorage.setItem(rotationKey, String(turns)); } catch {}
     showRotation();
   };
-  try { priority.checked = localStorage.getItem(priorityKey) !== 'false'; } catch {}
   const status = byId('usbStatus');
   const learn = byId('usbLearn');
   const bindings = byId('usbBindings');
@@ -84,7 +80,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   function refreshActions(profile, connected) {
     for (const id of ['usbStick', 'usbWave', 'usbPattern', 'usbReset']) byId(id).disabled = !connected;
     axesReadout.hidden = !connected;
-    const label = binding => !priority.checked && usesStickInput(profile, binding)
+    const label = binding => !('button' in binding) || usesStickInput(profile, binding)
       ? 'requiere un botón independiente' : describesInput(binding);
     bindings.textContent = connected
       ? 'Clic / onda: ' + label(profile.wave) + ' · Trama: ' + label(profile.pattern)
@@ -110,10 +106,6 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   byId('usbPattern').onclick = () => { queue = ['pattern']; prompt(); };
   list.onchange = () => { selected = list.value; cancel(); };
   enabled.onchange = cancel;
-  priority.onchange = () => {
-    try { localStorage.setItem(priorityKey, String(priority.checked)); } catch {}
-    refreshActions(currentProfile, Boolean(previousPad));
-  };
   byId('usbReset').onclick = () => {
     delete profiles[previousPad];
     save();
@@ -153,7 +145,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     // Keep the original physical buttons when upgrading existing assignments.
     const {smaller, larger, wave, pattern, ...stick} = profiles[id] || {};
     const arcade = isArcade(pad?.id || '');
-    baseProfile = arcade ? {...defaults, ...arcadeStick, ...arcadeActions} : defaults;
+    baseProfile = arcade ? {...defaults, ...arcadeStick} : defaults;
     const profile = {...baseProfile, ...stick, wave: wave ?? smaller ?? baseProfile.wave,
       pattern: pattern ?? larger ?? baseProfile.pattern};
     currentProfile = profile;
@@ -180,8 +172,8 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
       : newAxis >= 0 ? {axis: newAxis, sign: Math.sign(axes[newAxis])} : null;
     const justPressed = binding => activeInput(binding, buttons, axes) &&
       !activeInput(binding, previousButtons, previousAxes);
-    const wavePressed = (priority.checked || !usesStickInput(profile, profile.wave)) && justPressed(profile.wave);
-    const patternPressed = (priority.checked || !usesStickInput(profile, profile.pattern)) && justPressed(profile.pattern);
+    const wavePressed = ('button' in profile.wave && !usesStickInput(profile, profile.wave)) && justPressed(profile.wave);
+    const patternPressed = ('button' in profile.pattern && !usesStickInput(profile, profile.pattern)) && justPressed(profile.pattern);
     previousButtons = buttons;
     previousAxes = axes;
 
@@ -189,8 +181,8 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     if (action && !panel.hidden) {
       if (input) {
         const learningStick = directions.some(([name]) => name === action);
-        if (!learningStick && !priority.checked && usesStickInput(profile, input)) {
-          lastInput.textContent = `La entrada ${describesInput(input)} mueve el cursor. Probá un botón independiente.`;
+        if (!learningStick && (!('button' in input) || usesStickInput(profile, input))) {
+          lastInput.textContent = `La entrada ${describesInput(input)} requiere un botón independiente para onda o trama.`;
           return;
         }
         const opposite = action === 'wave' ? 'pattern' : 'wave';
@@ -215,7 +207,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     const hasCustomStick = directions.some(([name]) => profiles[id]?.[name]);
     const reserved = binding => matches(binding, profile.wave) || matches(binding, profile.pattern);
     const strength = (name, dpad) => Math.max(
-      priority.checked && reserved(profile[name]) ? 0 : bindingStrength(pad, profile[name]),
+      bindingStrength(pad, profile[name]),
       !arcade && !hasCustomStick && pad.mapping === 'standard' && !reserved({button: dpad})
         ? Number(pressed(pad.buttons[dpad])) : 0
     );
