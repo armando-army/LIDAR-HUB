@@ -48,6 +48,20 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
   const priority = byId('usbButtonPriority');
+  const rotate = byId('usbRotateStick');
+  const rotationKey = 'dither.gamepad.stickTurns';
+  let turns = 0;
+  try {
+    const saved = Number(localStorage.getItem(rotationKey));
+    if (Number.isInteger(saved) && saved >= 0 && saved < 4) turns = saved;
+  } catch {}
+  const showRotation = () => { rotate.textContent = `Girar palanca 90° · ${turns * 90}°`; };
+  showRotation();
+  rotate.onclick = () => {
+    turns = (turns + 1) % 4;
+    try { localStorage.setItem(rotationKey, String(turns)); } catch {}
+    showRotation();
+  };
   try { priority.checked = localStorage.getItem(priorityKey) !== 'false'; } catch {}
   const status = byId('usbStatus');
   const learn = byId('usbLearn');
@@ -207,7 +221,10 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     );
     const x = strength('right', 15) - strength('left', 14);
     const y = strength('down', 13) - strength('up', 12);
-    if (x || y) onMove({x: x * dt * 55, y: y * dt * 55});
+    if (x || y) {
+      const [dx, dy] = [[x, y], [-y, x], [-x, -y], [y, -x]][turns];
+      onMove({x: dx * dt * 55, y: dy * dt * 55});
+    }
     if (wavePressed) onWave();
     if (patternPressed) onPattern();
     if (input) {
