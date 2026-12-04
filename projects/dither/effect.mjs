@@ -250,6 +250,8 @@ uniform sampler2D tDiffused;
 uniform sampler2D tWaves;
 uniform sampler2D tLayerMask;
 uniform int uLayerMaskMode;
+uniform bool uLayerMaskInverted;
+uniform bool uLayerMaskFollowsMedia;
 uniform vec2 uLayerMaskFit;
 uniform bool uWaves;
 uniform vec2 uResolution;
@@ -370,10 +372,10 @@ void main() {
   vec3 background = uWaves ? texture(tWaves, vUv).rgb : vec3(0.0);
   float opacity = uWaves ? 0.62 : 1.0;
   if (uLayerMaskMode != 0) {
-    vec2 maskUv = (vUv - 0.5) * uLayerMaskFit + 0.5;
+    vec2 maskUv = uLayerMaskFollowsMedia ? imageUv(vUv) : (vUv - 0.5) * uLayerMaskFit + 0.5;
     vec4 sampleMask = texture(tLayerMask, maskUv);
     float value = uLayerMaskMode == 1 ? sampleMask.a : dot(sampleMask.rgb, vec3(0.2126, 0.7152, 0.0722)) * sampleMask.a;
-    opacity = within(maskUv) * value;
+    opacity = within(maskUv) * (uLayerMaskInverted ? 1.0 - value : value);
   }
   fragColor = vec4(mix(background, foreground, opacity), 1.0);
 }
@@ -387,6 +389,7 @@ const DitherVeil = ({
   joystick,
   wavesEnabled,
   maskMedia,
+  maskInverted,
   fit = 'contain',
   mediaScale = 100,
   mediaX = 0,
@@ -418,6 +421,7 @@ const DitherVeil = ({
     settingsRef.current = {
       wavesEnabled,
       maskMedia,
+      maskInverted,
       fit,
       mediaScale,
       mediaX,
@@ -534,6 +538,8 @@ const DitherVeil = ({
       tLayerMask: { value: layerMaskTexture },
       uWaves: { value: false },
       uLayerMaskMode: { value: 0 },
+      uLayerMaskInverted: { value: false },
+      uLayerMaskFollowsMedia: { value: false },
       uLayerMaskFit: { value: [1, 1] },
       uResolution: { value: [1, 1] },
       uCover: { value: [1, 1] },
@@ -846,6 +852,8 @@ const DitherVeil = ({
         layerMaskTexture.needsUpdate = true;
       }
       viewUniforms.uLayerMaskMode.value = layerReady ? (layer.hasAlpha ? 1 : 2) : 0;
+      viewUniforms.uLayerMaskInverted.value = s.maskInverted;
+      viewUniforms.uLayerMaskFollowsMedia.value = Boolean(video && layer?.primary === video);
       renderer.render({ scene: viewMesh });
       projection.render(canvas);
 

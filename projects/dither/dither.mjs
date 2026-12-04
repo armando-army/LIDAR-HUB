@@ -12,10 +12,13 @@ const toggle = document.querySelector('#toggle');
 const playback = document.querySelector('#playback');
 const file = document.querySelector('#file');
 const demo = new URL('../../thumbnails/vidrio-3d.png', import.meta.url).href;
+const defaultVideo = new URL('./vlad-cromo.mp4', import.meta.url).href;
+const defaultMask = new URL('./vlad-cromo-mask.mp4', import.meta.url).href;
 
 let source = demo;
 let video = null;
 let pendingUpload;
+let pendingDefaults;
 const redraw = new EventTarget();
 const joystick = {x: 0.5, y: 0.5, active: false};
 let renderEffect = () => {};
@@ -26,6 +29,20 @@ const maskFile = document.querySelector('#maskFile');
 const maskLabel = document.querySelector('#maskLabel');
 const removeMask = document.querySelector('#removeMask');
 const playMask = document.querySelector('#playMask');
+const invertMask = document.querySelector('#invertMask');
+
+invertMask.onclick = () => {
+  const inverted = invertMask.getAttribute('aria-pressed') === 'true';
+  invertMask.setAttribute('aria-pressed', String(!inverted));
+  renderEffect();
+};
+
+function syncMaskControls() {
+  maskLabel.textContent = maskMedia ? 'Cambiar máscara' : 'Cargar máscara';
+  removeMask.hidden = !maskMedia;
+  invertMask.hidden = !maskMedia;
+  playMask.hidden = true;
+}
 
 backgroundButton.onclick = () => {
   const active = backgroundButton.getAttribute('aria-pressed') === 'true';
@@ -68,6 +85,7 @@ maskFile.onchange = async () => {
   const input = maskFile.files[0];
   maskFile.value = '';
   if (!input) return;
+  pendingDefaults?.abort();
   pendingMask?.abort();
   const upload = new AbortController();
   pendingMask = upload;
@@ -91,9 +109,7 @@ maskFile.onchange = async () => {
     if (maskMedia?.video) release(maskMedia.video, maskMedia.url);
     maskMedia = { image, hasAlpha, video: clip, url };
     if (!clip) URL.revokeObjectURL(url);
-    maskLabel.textContent = 'Cambiar máscara';
-    removeMask.hidden = false;
-    playMask.hidden = true;
+    syncMaskControls();
     showStatus('');
     renderEffect();
     if (clip) playMask.onclick();
@@ -111,9 +127,7 @@ removeMask.onclick = () => {
   pendingMask?.abort();
   if (maskMedia?.video) release(maskMedia.video, maskMedia.url);
   maskMedia = null;
-  maskLabel.textContent = 'Cargar máscara';
-  removeMask.hidden = true;
-  playMask.hidden = true;
+  syncMaskControls();
   showStatus('');
   renderEffect();
 };
@@ -211,18 +225,41 @@ function syncPlayback() {
   playback.textContent = video?.paused ? 'Reproducir video' : 'Pausar video';
 }
 
+function pairedMask(clip) {
+  return maskMedia?.primary === clip ? maskMedia.video : null;
+}
+
+function alignMask(clip, force = false) {
+  const mask = pairedMask(clip);
+  if (mask && (force || Math.abs(mask.currentTime - clip.currentTime) > 0.065)) {
+    mask.currentTime = clip.currentTime;
+  }
+}
+
 async function play(clip) {
+  const mask = pairedMask(clip);
   try {
-    await clip.play();
+    if (mask) alignMask(clip, true);
+    await Promise.all([clip.play(), mask?.play()]);
     if (clip === video) showStatus('');
   } catch {
-    if (clip === video) showStatus('Presioná Reproducir video para iniciar.');
+    if (clip === video) {
+      if (mask) {
+        clip.pause();
+        mask.pause();
+      }
+      showStatus('Presioná Reproducir video para iniciar.');
+    }
   }
 }
 
 playback.addEventListener('click', () => {
   if (video?.paused) play(video);
-  else video?.pause();
+  else if (video) {
+    video.pause();
+    pairedMask(video)?.pause();
+    alignMask(video, true);
+  }
 });
 
 function release(clip, url) {
@@ -231,7 +268,7 @@ function release(clip, url) {
     clip.removeAttribute('src');
     clip.load();
   }
-  URL.revokeObjectURL(url);
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 }
 
 function isVideoFile(file) {
@@ -257,6 +294,7 @@ file.addEventListener('change', async () => {
   const mediaFile = file.files[0];
   file.value = '';
   if (!mediaFile) return;
+  pendingDefaults?.abort();
   pendingUpload?.abort();
   const upload = new AbortController();
   pendingUpload = upload;
@@ -296,12 +334,50 @@ file.addEventListener('change', async () => {
   }
 });
 
+async function loadDefaultVideos() {
+  const upload = new AbortController();
+  pendingDefaults = upload;
+  const clip = createVideo();
+  const matte = createVideo();
+  try {
+    await Promise.all([
+      waitForVideo(clip, defaultVideo, upload.signal),
+      waitForVideo(matte, defaultMask, upload.signal)
+    ]);
+    if (upload.signal.aborted) {
+      release(clip, defaultVideo);
+      release(matte, defaultMask);
+      return;
+    }
+    source = defaultVideo;
+    video = clip;
+    maskMedia = { image: matte, video: matte, url: defaultMask, primary: clip };
+    clip.addEventListener('timeupdate', () => alignMask(clip));
+    clip.addEventListener('seeking', () => alignMask(clip, true));
+    clip.addEventListener('play', syncPlayback);
+    clip.addEventListener('pause', syncPlayback);
+    syncPlayback();
+    syncMaskControls();
+    renderEffect();
+    play(clip);
+  } catch {
+    release(clip, defaultVideo);
+    release(matte, defaultMask);
+    if (!upload.signal.aborted) {
+      showStatus('No se pudieron cargar el video y la máscara de VLAD CROMO.');
+      upload.abort();
+    }
+  } finally {
+    if (pendingDefaults === upload) pendingDefaults = null;
+  }
+}
+
 async function start() {
   try {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=16')
+      import('./effect.mjs?v=17')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -312,10 +388,12 @@ async function start() {
     });
     renderEffect = () => root.render(createElement(DitherVeil, {
       ...settings(), src: source, video, projection, redraw, joystick, maskMedia,
+      maskInverted: invertMask.getAttribute('aria-pressed') === 'true',
       wavesEnabled: backgroundButton.getAttribute('aria-pressed') === 'true'
     }));
     renderEffect();
     showStatus('');
+    if (!pendingUpload && !pendingMask && source === demo && !maskMedia) loadDefaultVideos();
   } catch {
     showStatus('No se pudieron cargar los recursos de DITHER. Revisá la conexión y recargá.');
   }
