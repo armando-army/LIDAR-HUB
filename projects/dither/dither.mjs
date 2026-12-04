@@ -19,12 +19,13 @@ let pendingUpload;
 const redraw = new EventTarget();
 const joystick = {x: 0.5, y: 0.5, active: false};
 let renderEffect = () => {};
-let maskImage = null;
-let maskRequest = 0;
+let maskMedia = null;
+let pendingMask;
 const backgroundButton = document.querySelector('#wavesBackground');
 const maskFile = document.querySelector('#maskFile');
 const maskLabel = document.querySelector('#maskLabel');
 const removeMask = document.querySelector('#removeMask');
+const playMask = document.querySelector('#playMask');
 
 backgroundButton.onclick = () => {
   const active = backgroundButton.getAttribute('aria-pressed') === 'true';
@@ -32,48 +33,88 @@ backgroundButton.onclick = () => {
   renderEffect();
 };
 
+function imageHasAlpha(image) {
+  const probe = document.createElement('canvas');
+  const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+  probe.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  probe.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = probe.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0, probe.width, probe.height);
+  const data = context.getImageData(0, 0, probe.width, probe.height).data;
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] < 255) return true;
+  }
+  return false;
+}
+
+playMask.onclick = async () => {
+  const mask = maskMedia;
+  if (!mask?.video) return;
+  try {
+    await mask.video.play();
+    if (mask === maskMedia) {
+      playMask.hidden = true;
+      showStatus('');
+    }
+  } catch {
+    if (mask === maskMedia) {
+      playMask.hidden = false;
+      showStatus('Presioná Reproducir máscara para iniciar el video.');
+    }
+  }
+};
+
 maskFile.onchange = async () => {
   const input = maskFile.files[0];
   maskFile.value = '';
   if (!input) return;
-  const request = ++maskRequest;
+  pendingMask?.abort();
+  const upload = new AbortController();
+  pendingMask = upload;
   const url = URL.createObjectURL(input);
+  const clip = isVideoFile(input) ? createVideo() : null;
   try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    if (request !== maskRequest) return;
-    const probe = document.createElement('canvas');
-    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
-    probe.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    probe.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = probe.getContext('2d', { willReadFrequently: true });
-    context.drawImage(image, 0, 0, probe.width, probe.height);
-    const data = context.getImageData(0, 0, probe.width, probe.height).data;
+    let image = clip;
     let hasAlpha = false;
-    for (let index = 3; index < data.length; index += 4) {
-      if (data[index] < 255) {
-        hasAlpha = true;
-        break;
-      }
+    if (clip) {
+      await waitForVideo(clip, url, upload.signal);
+    } else {
+      image = new Image();
+      image.src = url;
+      await image.decode();
+      if (!upload.signal.aborted) hasAlpha = imageHasAlpha(image);
     }
-    maskImage = { image, hasAlpha };
+    if (upload.signal.aborted) {
+      release(clip, url);
+      return;
+    }
+    if (maskMedia?.video) release(maskMedia.video, maskMedia.url);
+    maskMedia = { image, hasAlpha, video: clip, url };
+    if (!clip) URL.revokeObjectURL(url);
     maskLabel.textContent = 'Cambiar máscara';
     removeMask.hidden = false;
+    playMask.hidden = true;
     showStatus('');
     renderEffect();
+    if (clip) playMask.onclick();
   } catch {
-    if (request === maskRequest) showStatus('No se pudo cargar la máscara.');
+    release(clip, url);
+    if (!upload.signal.aborted) showStatus(clip
+      ? 'No se pudo abrir el video de máscara. Probá con MP4 (H.264) o WebM.'
+      : 'No se pudo cargar la máscara.');
   } finally {
-    URL.revokeObjectURL(url);
+    if (pendingMask === upload) pendingMask = null;
   }
 };
 
 removeMask.onclick = () => {
-  maskRequest++;
-  maskImage = null;
+  pendingMask?.abort();
+  if (maskMedia?.video) release(maskMedia.video, maskMedia.url);
+  maskMedia = null;
   maskLabel.textContent = 'Cargar máscara';
   removeMask.hidden = true;
+  playMask.hidden = true;
+  showStatus('');
   renderEffect();
 };
 
@@ -193,6 +234,15 @@ function release(clip, url) {
   URL.revokeObjectURL(url);
 }
 
+function isVideoFile(file) {
+  return file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
+}
+
+function createVideo() {
+  const clip = document.createElement('video');
+  return Object.assign(clip, { muted: true, playsInline: true, loop: true, preload: 'auto' });
+}
+
 function waitForVideo(clip, url, signal) {
   return new Promise((resolve, reject) => {
     const listeners = { once: true, signal };
@@ -211,11 +261,10 @@ file.addEventListener('change', async () => {
   const upload = new AbortController();
   pendingUpload = upload;
   const url = URL.createObjectURL(mediaFile);
-  const isVideo = mediaFile.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(mediaFile.name);
-  const clip = isVideo ? document.createElement('video') : null;
+  const isVideo = isVideoFile(mediaFile);
+  const clip = isVideo ? createVideo() : null;
   try {
     if (clip) {
-      Object.assign(clip, { muted: true, playsInline: true, loop: true, preload: 'auto' });
       await waitForVideo(clip, url, upload.signal);
     } else {
       const image = new Image();
@@ -252,7 +301,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=15')
+      import('./effect.mjs?v=16')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -262,7 +311,7 @@ async function start() {
       onUncaughtError: () => showStatus('No se pudo iniciar el efecto DITHER.')
     });
     renderEffect = () => root.render(createElement(DitherVeil, {
-      ...settings(), src: source, video, projection, redraw, joystick, maskImage,
+      ...settings(), src: source, video, projection, redraw, joystick, maskMedia,
       wavesEnabled: backgroundButton.getAttribute('aria-pressed') === 'true'
     }));
     renderEffect();

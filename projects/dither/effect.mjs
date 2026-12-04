@@ -1,6 +1,6 @@
 // Dither Veil by David Haz / React Bits. See LICENSE.md.
 import { createElement, useEffect, useRef } from 'react';
-import { createWavesBackground } from './waves-background.mjs?v=15';
+import { createWavesBackground } from './waves-background.mjs?v=16';
 import { Renderer, Program, Mesh, Triangle, Texture, RenderTarget } from 'ogl';
 
 const ORDERED = { bayer: 0, noise: 1, lines: 2 };
@@ -372,7 +372,7 @@ void main() {
   if (uLayerMaskMode != 0) {
     vec2 maskUv = (vUv - 0.5) * uLayerMaskFit + 0.5;
     vec4 sampleMask = texture(tLayerMask, maskUv);
-    float value = uLayerMaskMode == 1 ? sampleMask.a : dot(sampleMask.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float value = uLayerMaskMode == 1 ? sampleMask.a : dot(sampleMask.rgb, vec3(0.2126, 0.7152, 0.0722)) * sampleMask.a;
     opacity = within(maskUv) * value;
   }
   fragColor = vec4(mix(background, foreground, opacity), 1.0);
@@ -386,7 +386,7 @@ const DitherVeil = ({
   redraw,
   joystick,
   wavesEnabled,
-  maskImage,
+  maskMedia,
   fit = 'contain',
   mediaScale = 100,
   mediaX = 0,
@@ -417,7 +417,7 @@ const DitherVeil = ({
   useEffect(() => {
     settingsRef.current = {
       wavesEnabled,
-      maskImage,
+      maskMedia,
       fit,
       mediaScale,
       mediaX,
@@ -441,6 +441,17 @@ const DitherVeil = ({
     };
     wakeRef.current();
   });
+
+  useEffect(() => {
+    const clip = maskMedia?.video;
+    if (!clip?.requestVideoFrameCallback) return undefined;
+    let frameId = clip.requestVideoFrameCallback(onFrame);
+    function onFrame() {
+      wakeRef.current();
+      frameId = clip.requestVideoFrameCallback(onFrame);
+    }
+    return () => clip.cancelVideoFrameCallback(frameId);
+  }, [maskMedia]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -482,7 +493,10 @@ const DitherVeil = ({
     const layerMaskTexture = layerTexture();
     let waves = null;
     let wavesFailed = false;
+    let wavesPointer = null;
+    let wavesClick = null;
     let uploadedMask = null;
+    let maskTime = -1;
 
     const createMask = (w, h) =>
       new RenderTarget(gl, {
@@ -805,28 +819,40 @@ const DitherVeil = ({
       }
       const showWaves = Boolean(s.wavesEnabled && waves);
       if (showWaves) {
-        waves.draw(width, height, reducedMotion ? 0 : dt);
+        const point = wavesPointer && projection.inputPoint(wavesPointer.x, wavesPointer.y);
+        waves.draw(width, height, dt, point, wavesClick);
+        wavesClick = null;
         wavesTexture.image = waves.canvas;
         wavesTexture.needsUpdate = true;
       }
       viewUniforms.uWaves.value = showWaves;
-      const layer = s.maskImage;
-      if (uploadedMask !== layer) {
-        uploadedMask = layer;
-        layerMaskTexture.image = layer?.image;
+      const layer = s.maskMedia;
+      const maskVideo = layer?.video;
+      const layerReady = layer && (!maskVideo || maskVideo.readyState >= 2);
+      if (layerReady) {
+        const time = maskVideo?.currentTime ?? -1;
+        if (uploadedMask !== layer || maskTime !== time) {
+          uploadedMask = layer;
+          maskTime = time;
+          layerMaskTexture.image = layer.image;
+          layerMaskTexture.needsUpdate = true;
+        }
+        const maskWidth = maskVideo?.videoWidth ?? layer.image.naturalWidth;
+        const maskHeight = maskVideo?.videoHeight ?? layer.image.naturalHeight;
+        viewUniforms.uLayerMaskFit.value = fitScale(width, height, maskWidth, maskHeight, true);
+      } else if (!layer && uploadedMask) {
+        uploadedMask = null;
+        layerMaskTexture.image = undefined;
         layerMaskTexture.needsUpdate = true;
       }
-      viewUniforms.uLayerMaskMode.value = layer ? (layer.hasAlpha ? 1 : 2) : 0;
-      if (layer) {
-        const { naturalWidth, naturalHeight } = layer.image;
-        viewUniforms.uLayerMaskFit.value = fitScale(width, height, naturalWidth, naturalHeight, true);
-      }
+      viewUniforms.uLayerMaskMode.value = layerReady ? (layer.hasAlpha ? 1 : 2) : 0;
       renderer.render({ scene: viewMesh });
       projection.render(canvas);
 
       const busy =
         (showWaves && !reducedMotion) || pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1) ||
-        (video && !videoCanNotify && !video.paused);
+        (video && !videoCanNotify && !video.paused) ||
+        (maskVideo && !maskVideo.requestVideoFrameCallback && !maskVideo.paused);
       if (busy && visible) raf = requestAnimationFrame(frame);
     };
 
@@ -905,9 +931,11 @@ const DitherVeil = ({
       const rect = container.getBoundingClientRect();
       const x = (e.clientX - rect.left) / rect.width;
       const y = (e.clientY - rect.top) / rect.height;
+      wavesPointer = e.pointerType === 'mouse' ? { x, y } : null;
       if (updatePointer(x, y)) { joystick.x = x; joystick.y = y; }
     };
     const onLeave = () => {
+      wavesPointer = null;
       if (!joystick.active) { pointer.inside = false; wake(); }
     };
     redraw.addEventListener('redraw', onProjectionChange);
@@ -928,6 +956,10 @@ const DitherVeil = ({
     const onDown = e => {
       onMove(e);
       if (!pointer.inside || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (wavesPointer && settingsRef.current?.wavesEnabled) {
+        wavesClick = { x: pointer.x / width, y: pointer.y / height };
+        wake();
+      }
       triggerWave(pointer.x, pointer.y);
     };
     redraw.addEventListener('wave', onUsbWave);
