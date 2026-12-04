@@ -377,7 +377,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=17')
+      import('./effect.mjs?v=18')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');

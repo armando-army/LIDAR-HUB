@@ -825,7 +825,8 @@ const DitherVeil = ({
       }
       const showWaves = Boolean(s.wavesEnabled && waves);
       if (showWaves) {
-        const point = wavesPointer && projection.inputPoint(wavesPointer.x, wavesPointer.y);
+        const input = joystick.active ? joystick : wavesPointer;
+        const point = input && projection.inputPoint(input.x, input.y);
         waves.draw(width, height, dt, point, wavesClick);
         wavesClick = null;
         wavesTexture.image = waves.canvas;
@@ -947,7 +948,10 @@ const DitherVeil = ({
       if (!joystick.active) { pointer.inside = false; wake(); }
     };
     redraw.addEventListener('redraw', onProjectionChange);
-    const onJoystick = () => updateJoystick();
+    const onJoystick = () => {
+      wavesPointer = null;
+      updateJoystick();
+    };
     redraw.addEventListener('joystick', onJoystick);
     redraw.addEventListener('joystick-stop', stopJoystick);
 
@@ -957,17 +961,21 @@ const DitherVeil = ({
       if (bursts.length > MAX_BURSTS) bursts.shift();
       wake();
     };
+    const triggerWavesBackground = point => {
+      if (!settingsRef.current?.wavesEnabled) return;
+      wavesClick = point;
+      wake();
+    };
     const onUsbWave = () => {
       const point = projection.inputPoint(joystick.x, joystick.y);
-      if (point) triggerWave(point.x * width, point.y * height);
+      if (!point) return;
+      triggerWave(point.x * width, point.y * height);
+      triggerWavesBackground(point);
     };
     const onDown = e => {
       onMove(e);
       if (!pointer.inside || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      if (wavesPointer && settingsRef.current?.wavesEnabled) {
-        wavesClick = { x: pointer.x / width, y: pointer.y / height };
-        wake();
-      }
+      if (wavesPointer) triggerWavesBackground({ x: pointer.x / width, y: pointer.y / height });
       triggerWave(pointer.x, pointer.y);
     };
     redraw.addEventListener('wave', onUsbWave);
