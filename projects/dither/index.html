@@ -63,7 +63,8 @@
     <p id="usbStatus" role="status">Conectá la controladora y accioná la palanca o un botón.</p>
     <label>Controladora <select id="usbDevice" aria-label="Controladora"></select></label>
     <label><input id="usbEnabled" type="checkbox" checked> Activar control USB</label>
-    <p>La palanca mueve el cursor del efecto. Un botón dispara la onda y el otro cambia la trama.</p>
+    <label><input id="usbButtonPriority" type="checkbox" checked> Priorizar onda y trama en entradas compartidas</label>
+    <p>Si la palanca y los botones comparten una entrada, desactivá esta opción para usar el movimiento en ese eje.</p>
     <div class="usb-actions">
       <button type="button" id="usbStick">Calibrar palanca</button>
       <button type="button" id="usbWave">Asignar clic / onda</button>
@@ -76,6 +77,6 @@
     <button type="button" id="usbReset">Restablecer asignaciones</button>
   </section>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs?v=9"></script>
+  <script type="module" src="dither.mjs?v=10"></script>
 </body>
 </html>
