@@ -1,5 +1,6 @@
 // Dither Veil by David Haz / React Bits. See LICENSE.md.
 import { createElement, useEffect, useRef } from 'react';
+import { createWavesBackground } from './waves-background.mjs?v=15';
 import { Renderer, Program, Mesh, Triangle, Texture, RenderTarget } from 'ogl';
 
 const ORDERED = { bayer: 0, noise: 1, lines: 2 };
@@ -246,6 +247,11 @@ uniform sampler2D tImage;
 uniform sampler2D tMask;
 uniform sampler2D tNoise;
 uniform sampler2D tDiffused;
+uniform sampler2D tWaves;
+uniform sampler2D tLayerMask;
+uniform int uLayerMaskMode;
+uniform vec2 uLayerMaskFit;
+uniform bool uWaves;
 uniform vec2 uResolution;
 uniform vec2 uCover;
 uniform vec2 uMediaOffset;
@@ -360,7 +366,16 @@ void main() {
   vec2 aspect = vec2(uResolution.x / uResolution.y, 1.0);
   float spread = length((cellUv - 0.5) * aspect) / length(aspect * 0.5);
   float appear = step(spread * 0.72 + bayer(cell + vec2(3.0, 5.0)) * 0.28, uIntro * 1.001);
-  fragColor = vec4(mix(uInk, color, appear), 1.0);
+  vec3 foreground = mix(uInk, color, appear);
+  vec3 background = uWaves ? texture(tWaves, vUv).rgb : vec3(0.0);
+  float opacity = uWaves ? 0.62 : 1.0;
+  if (uLayerMaskMode != 0) {
+    vec2 maskUv = (vUv - 0.5) * uLayerMaskFit + 0.5;
+    vec4 sampleMask = texture(tLayerMask, maskUv);
+    float value = uLayerMaskMode == 1 ? sampleMask.a : dot(sampleMask.rgb, vec3(0.2126, 0.7152, 0.0722));
+    opacity = within(maskUv) * value;
+  }
+  fragColor = vec4(mix(background, foreground, opacity), 1.0);
 }
 `;
 
@@ -370,6 +385,8 @@ const DitherVeil = ({
   projection,
   redraw,
   joystick,
+  wavesEnabled,
+  maskImage,
   fit = 'contain',
   mediaScale = 100,
   mediaX = 0,
@@ -399,6 +416,8 @@ const DitherVeil = ({
 
   useEffect(() => {
     settingsRef.current = {
+      wavesEnabled,
+      maskImage,
       fit,
       mediaScale,
       mediaX,
@@ -456,6 +475,14 @@ const DitherVeil = ({
     });
     const noiseTexture = dataTexture();
     const diffusedTexture = dataTexture();
+    const layerTexture = () => new Texture(gl, {
+      generateMipmaps: false, minFilter: gl.LINEAR, magFilter: gl.LINEAR
+    });
+    const wavesTexture = layerTexture();
+    const layerMaskTexture = layerTexture();
+    let waves = null;
+    let wavesFailed = false;
+    let uploadedMask = null;
 
     const createMask = (w, h) =>
       new RenderTarget(gl, {
@@ -489,6 +516,11 @@ const DitherVeil = ({
       tMask: { value: masks[0].texture },
       tNoise: { value: noiseTexture },
       tDiffused: { value: diffusedTexture },
+      tWaves: { value: wavesTexture },
+      tLayerMask: { value: layerMaskTexture },
+      uWaves: { value: false },
+      uLayerMaskMode: { value: 0 },
+      uLayerMaskFit: { value: [1, 1] },
       uResolution: { value: [1, 1] },
       uCover: { value: [1, 1] },
       uMediaOffset: { value: [0, 0] },
@@ -767,11 +799,33 @@ const DitherVeil = ({
       viewUniforms.uReverse.value = s.reverse ? 1 : 0;
       const intro = image ? Math.min(1, (now - introStart) / INTRO_MS) : 0;
       viewUniforms.uIntro.value = 1 - Math.pow(1 - intro, 2);
+      if (s.wavesEnabled && !waves && !wavesFailed) {
+        waves = createWavesBackground();
+        wavesFailed = !waves;
+      }
+      const showWaves = Boolean(s.wavesEnabled && waves);
+      if (showWaves) {
+        waves.draw(width, height, reducedMotion ? 0 : dt);
+        wavesTexture.image = waves.canvas;
+        wavesTexture.needsUpdate = true;
+      }
+      viewUniforms.uWaves.value = showWaves;
+      const layer = s.maskImage;
+      if (uploadedMask !== layer) {
+        uploadedMask = layer;
+        layerMaskTexture.image = layer?.image;
+        layerMaskTexture.needsUpdate = true;
+      }
+      viewUniforms.uLayerMaskMode.value = layer ? (layer.hasAlpha ? 1 : 2) : 0;
+      if (layer) {
+        const { naturalWidth, naturalHeight } = layer.image;
+        viewUniforms.uLayerMaskFit.value = fitScale(width, height, naturalWidth, naturalHeight, true);
+      }
       renderer.render({ scene: viewMesh });
       projection.render(canvas);
 
       const busy =
-        pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1) ||
+        (showWaves && !reducedMotion) || pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1) ||
         (video && !videoCanNotify && !video.paused);
       if (busy && visible) raf = requestAnimationFrame(frame);
     };
@@ -917,6 +971,7 @@ const DitherVeil = ({
       container.removeEventListener('pointerdown', onDown);
       container.removeEventListener('pointerleave', onLeave);
       container.removeEventListener('pointercancel', onLeave);
+      waves?.dispose();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };

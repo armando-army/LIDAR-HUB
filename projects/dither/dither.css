@@ -37,6 +37,7 @@ button, .button, select {
 }
 button, .button { cursor: pointer; }
 button:hover, .button:hover { background: #38333c; }
+button[aria-pressed="true"] { border-color: #bfb0ff; background: #443961; }
 .upload { position: relative; }
 .upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 :focus-visible, .upload:focus-within { outline: 2px solid #bfb0ff; outline-offset: 2px; }

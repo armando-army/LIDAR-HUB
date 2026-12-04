@@ -19,6 +19,63 @@ let pendingUpload;
 const redraw = new EventTarget();
 const joystick = {x: 0.5, y: 0.5, active: false};
 let renderEffect = () => {};
+let maskImage = null;
+let maskRequest = 0;
+const backgroundButton = document.querySelector('#wavesBackground');
+const maskFile = document.querySelector('#maskFile');
+const maskLabel = document.querySelector('#maskLabel');
+const removeMask = document.querySelector('#removeMask');
+
+backgroundButton.onclick = () => {
+  const active = backgroundButton.getAttribute('aria-pressed') === 'true';
+  backgroundButton.setAttribute('aria-pressed', String(!active));
+  renderEffect();
+};
+
+maskFile.onchange = async () => {
+  const input = maskFile.files[0];
+  maskFile.value = '';
+  if (!input) return;
+  const request = ++maskRequest;
+  const url = URL.createObjectURL(input);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (request !== maskRequest) return;
+    const probe = document.createElement('canvas');
+    const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+    probe.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    probe.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = probe.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, probe.width, probe.height);
+    const data = context.getImageData(0, 0, probe.width, probe.height).data;
+    let hasAlpha = false;
+    for (let index = 3; index < data.length; index += 4) {
+      if (data[index] < 255) {
+        hasAlpha = true;
+        break;
+      }
+    }
+    maskImage = { image, hasAlpha };
+    maskLabel.textContent = 'Cambiar máscara';
+    removeMask.hidden = false;
+    showStatus('');
+    renderEffect();
+  } catch {
+    if (request === maskRequest) showStatus('No se pudo cargar la máscara.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+removeMask.onclick = () => {
+  maskRequest++;
+  maskImage = null;
+  maskLabel.textContent = 'Cargar máscara';
+  removeMask.hidden = true;
+  renderEffect();
+};
 
 function showStatus(message) {
   status.textContent = message;
@@ -195,7 +252,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=7')
+      import('./effect.mjs?v=15')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -205,7 +262,8 @@ async function start() {
       onUncaughtError: () => showStatus('No se pudo iniciar el efecto DITHER.')
     });
     renderEffect = () => root.render(createElement(DitherVeil, {
-      ...settings(), src: source, video, projection, redraw, joystick
+      ...settings(), src: source, video, projection, redraw, joystick, maskImage,
+      wavesEnabled: backgroundButton.getAttribute('aria-pressed') === 'true'
     }));
     renderEffect();
     showStatus('');
