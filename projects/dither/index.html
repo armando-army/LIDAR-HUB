@@ -63,7 +63,7 @@
     <p id="usbStatus" role="status">Conectá la controladora y accioná la palanca o un botón.</p>
     <label>Controladora <select id="usbDevice" aria-label="Controladora"></select></label>
     <label><input id="usbEnabled" type="checkbox" checked> Activar control USB</label>
-    <p>La palanca mueve el cursor. Onda y trama requieren botones USB independientes.</p>
+    <p>Si una entrada USB está asignada a onda o trama, esa acción tiene prioridad sobre el movimiento.</p>
     <div class="usb-actions">
       <button type="button" id="usbRotateStick">Girar palanca 90° · 0°</button>
       <button type="button" id="usbStick">Calibrar palanca</button>
@@ -77,6 +77,6 @@
     <button type="button" id="usbReset">Restablecer asignaciones</button>
   </section>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs?v=12"></script>
+  <script type="module" src="dither.mjs?v=13"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ const arcadeStick = {
   left: {axis: 0, sign: 1}, right: {axis: 0, sign: -1},
   up: {axis: 1, sign: 1}, down: {axis: 1, sign: -1}
 };
+const arcadeActions = {wave: {axis: 1, sign: -1}, pattern: {axis: 1, sign: 1}};
 const isArcade = id => /\b0079\b.*\b0006\b/i.test(id);
 const key = 'dither.gamepad.v1';
 const byId = id => document.getElementById(id);
@@ -80,10 +81,8 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   function refreshActions(profile, connected) {
     for (const id of ['usbStick', 'usbWave', 'usbPattern', 'usbReset']) byId(id).disabled = !connected;
     axesReadout.hidden = !connected;
-    const label = binding => !('button' in binding) || usesStickInput(profile, binding)
-      ? 'requiere un botón independiente' : describesInput(binding);
     bindings.textContent = connected
-      ? 'Clic / onda: ' + label(profile.wave) + ' · Trama: ' + label(profile.pattern)
+      ? 'Clic / onda: ' + describesInput(profile.wave) + ' · Trama: ' + describesInput(profile.pattern)
       : '';
   }
 
@@ -145,7 +144,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     // Keep the original physical buttons when upgrading existing assignments.
     const {smaller, larger, wave, pattern, ...stick} = profiles[id] || {};
     const arcade = isArcade(pad?.id || '');
-    baseProfile = arcade ? {...defaults, ...arcadeStick} : defaults;
+    baseProfile = arcade ? {...defaults, ...arcadeStick, ...arcadeActions} : defaults;
     const profile = {...baseProfile, ...stick, wave: wave ?? smaller ?? baseProfile.wave,
       pattern: pattern ?? larger ?? baseProfile.pattern};
     currentProfile = profile;
@@ -172,19 +171,14 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
       : newAxis >= 0 ? {axis: newAxis, sign: Math.sign(axes[newAxis])} : null;
     const justPressed = binding => activeInput(binding, buttons, axes) &&
       !activeInput(binding, previousButtons, previousAxes);
-    const wavePressed = ('button' in profile.wave && !usesStickInput(profile, profile.wave)) && justPressed(profile.wave);
-    const patternPressed = ('button' in profile.pattern && !usesStickInput(profile, profile.pattern)) && justPressed(profile.pattern);
+    const wavePressed = justPressed(profile.wave);
+    const patternPressed = justPressed(profile.pattern);
     previousButtons = buttons;
     previousAxes = axes;
 
     const action = queue[0];
     if (action && !panel.hidden) {
       if (input) {
-        const learningStick = directions.some(([name]) => name === action);
-        if (!learningStick && (!('button' in input) || usesStickInput(profile, input))) {
-          lastInput.textContent = `La entrada ${describesInput(input)} requiere un botón independiente para onda o trama.`;
-          return;
-        }
         const opposite = action === 'wave' ? 'pattern' : 'wave';
         if ((action === 'wave' || action === 'pattern') && matches(input, profile[opposite])) {
           profile[opposite] = profile[action];
@@ -207,7 +201,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     const hasCustomStick = directions.some(([name]) => profiles[id]?.[name]);
     const reserved = binding => matches(binding, profile.wave) || matches(binding, profile.pattern);
     const strength = (name, dpad) => Math.max(
-      bindingStrength(pad, profile[name]),
+      reserved(profile[name]) ? 0 : bindingStrength(pad, profile[name]),
       !arcade && !hasCustomStick && pad.mapping === 'standard' && !reserved({button: dpad})
         ? Number(pressed(pad.buttons[dpad])) : 0
     );
