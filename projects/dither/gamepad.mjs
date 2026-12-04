@@ -10,10 +10,10 @@ const defaults = {
 
 // The tested 0079:0006 encoder presents the mounted stick on rotated axes.
 const arcadeStick = {
-  left: {axis: 0, sign: 1}, right: {axis: 0, sign: -1},
-  up: {axis: 1, sign: 1}, down: {axis: 1, sign: -1}
+  left: {axis: 1, sign: 1}, right: {axis: 1, sign: -1},
+  up: {axis: 0, sign: -1}, down: {axis: 0, sign: 1}
 };
-const arcadeActions = {wave: {axis: 1, sign: -1}, pattern: {axis: 1, sign: 1}};
+const arcadeActions = {wave: {button: 9}, pattern: {button: 11}};
 const isArcade = id => /\b0079\b.*\b0006\b/i.test(id);
 const key = 'dither.gamepad.v1';
 const byId = id => document.getElementById(id);
@@ -47,14 +47,20 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
   const rotate = byId('usbRotateStick');
-  const rotationKey = 'dither.gamepad.stickTurns';
+  const defaultRotationKey = 'dither.gamepad.stickTurns';
+  let rotationKey = defaultRotationKey;
   let turns = 0;
-  try {
-    const saved = Number(localStorage.getItem(rotationKey));
-    if (Number.isInteger(saved) && saved >= 0 && saved < 4) turns = saved;
-  } catch {}
+  function loadRotation(key) {
+    rotationKey = key;
+    turns = 0;
+    try {
+      const saved = Number(localStorage.getItem(rotationKey));
+      if (Number.isInteger(saved) && saved >= 0 && saved < 4) turns = saved;
+    } catch {}
+    showRotation();
+  }
   const showRotation = () => { rotate.textContent = `Girar palanca 90° · ${turns * 90}°`; };
-  showRotation();
+  loadRotation(defaultRotationKey);
   rotate.onclick = () => {
     turns = (turns + 1) % 4;
     try { localStorage.setItem(rotationKey, String(turns)); } catch {}
@@ -140,16 +146,19 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
       cancel();
     }
     const pad = pads.find(value => String(value.index) === selected);
-    const id = pad ? JSON.stringify([pad.id, pad.axes.length, pad.buttons.length]) : '';
+    const arcade = isArcade(pad?.id || '');
+    const id = pad ? JSON.stringify(arcade
+      ? [pad.id, pad.axes.length, pad.buttons.length, 'independent-buttons']
+      : [pad.id, pad.axes.length, pad.buttons.length]) : '';
     // Keep the original physical buttons when upgrading existing assignments.
     const {smaller, larger, wave, pattern, ...stick} = profiles[id] || {};
-    const arcade = isArcade(pad?.id || '');
     baseProfile = arcade ? {...defaults, ...arcadeStick, ...arcadeActions} : defaults;
     const profile = {...baseProfile, ...stick, wave: wave ?? smaller ?? baseProfile.wave,
       pattern: pattern ?? larger ?? baseProfile.pattern};
     currentProfile = profile;
     if (previousPad !== id || pad?.index !== tick.previousIndex) {
       previousPad = id;
+      loadRotation(arcade ? 'dither.gamepad.0079-0006.independent.stickTurns' : defaultRotationKey);
       tick.previousIndex = pad?.index;
       previousButtons = [];
       previousAxes = pad ? Array.from(pad.axes, (_, index) => axis(pad, index)) : [];
@@ -171,14 +180,18 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
       : newAxis >= 0 ? {axis: newAxis, sign: Math.sign(axes[newAxis])} : null;
     const justPressed = binding => activeInput(binding, buttons, axes) &&
       !activeInput(binding, previousButtons, previousAxes);
-    const wavePressed = justPressed(profile.wave);
-    const patternPressed = justPressed(profile.pattern);
+    const wavePressed = (!arcade || 'button' in profile.wave) && justPressed(profile.wave);
+    const patternPressed = (!arcade || 'button' in profile.pattern) && justPressed(profile.pattern);
     previousButtons = buttons;
     previousAxes = axes;
 
     const action = queue[0];
     if (action && !panel.hidden) {
       if (input) {
+        if (arcade && (action === 'wave' || action === 'pattern') && !('button' in input)) {
+          lastInput.textContent = 'Usá un pulsador USB para onda o trama.';
+          return;
+        }
         const opposite = action === 'wave' ? 'pattern' : 'wave';
         if ((action === 'wave' || action === 'pattern') && matches(input, profile[opposite])) {
           profile[opposite] = profile[action];
