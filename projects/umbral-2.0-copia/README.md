@@ -1,6 +1,6 @@
 # UMBRAL 2.0 · Copia
 
-Copia de la sesión de Chrome. Incluye el fondo de Franco y su máscara, con intensidad
+Copia de la sesión de Chrome. Incluye el render naranja y azul de Franco sobre vidrio acanalado y su máscara frontal, con intensidad
 1,2, persistencia 0,985, radio 6, brillo 0,8, aberración 0,5 y gotas automáticas.
 La máscara arranca centrada, a 0,95×, con X −1,5 % e Y +1 %.
 
