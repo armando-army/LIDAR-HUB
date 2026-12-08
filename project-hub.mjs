@@ -12,7 +12,7 @@ const builtins=[
  {id:'iris',title:'CORTINA VIDRIO',subtitle:'Líneas iridiscentes',url:'https://iris-iridescent-lines.armiboy.chatgpt.site/',image:'iris',ready:true},
  {id:'heat-3d',title:'HEAT 3D',subtitle:'Calor · emisión desde la mano',url:'projects/heat-3d/',image:'heat',thumbnail:'thumbnails/heat.png',fit:'contain',ready:true},
  {id:'umbral',title:'UMBRAL 2.0',subtitle:'Ondas · proyecto local',url:'projects/umbral-2.0/',image:'umbral',thumbnail:'thumbnails/umbral.jpg',position:'50% 68%',ready:true,native:true},
- {id:'umbral-copia',title:'UMBRAL 2.0 · COPIA',subtitle:'Ondas de Franco · LiDAR y Mapping',url:'projects/umbral-2.0-copia/',image:'umbral',thumbnail:'thumbnails/umbral.jpg',position:'50% 68%',ready:true,native:true}
+ {id:'umbral-copia',title:'LIQUIDO 01',subtitle:'Ondas de Franco · LiDAR y Mapping',url:'projects/umbral-2.0-copia/',image:'umbral',thumbnail:'projects/umbral-2.0-copia/liquido-01.jpg',ready:true,native:true}
 ];
 export function projectUrl(value,base=location.href){
  const url=new URL(value,base);if(!['http:','https:'].includes(url.protocol))throw Error('Usá una URL http o https.');
