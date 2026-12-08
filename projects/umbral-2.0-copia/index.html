@@ -423,7 +423,7 @@ window.umbraSurface={stopCamera:stopCam,fit:fit,imageRect:imageRect, pulse:funct
 demo();setMs(P.ms);setP('mx',P.mx);setP('my',P.my);setOpt('pv',false);requestAnimationFrame(frame);
 cv.style.visibility='hidden';window.umbraAssetsReady=false;
 function startupImage(url){return new Promise(function(resolve,reject){var image=new Image();image.onload=function(){resolve(image);};image.onerror=function(){reject(new Error(url));};image.src=url;});}
-Promise.all([startupImage('franco-vidrio-acanalado.png'),startupImage('franco-mascara.png')]).then(function(images){
+Promise.all([startupImage('franco-vidrio-acanalado.png'),startupImage('franco-mascara-frontal.png')]).then(function(images){
  if(startupCancelled)return;
  maskSrc=images[1];setImage(images[0],images[0].naturalWidth,images[0].naturalHeight);window.umbraAssetsReady=true;
 }).catch(function(){document.getElementById('hint').textContent='No se pudieron cargar las imágenes iniciales. Podés subir imagen y máscara desde los ajustes.';}).finally(function(){cv.style.visibility='visible';});
