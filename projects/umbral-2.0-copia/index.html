@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>UMBRAL 2.0 · Copia / Armando Frezze Durand</title>
+<title>LIQUIDO 01 / Armando Frezze Durand</title>
 <style>
 :root{--bg:#f4f4f2;--fg:#151515;--mut:#6b6b68;--card:#fff;--line:#d9d9d4;--acc:#151515;--accfg:#fff;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -68,7 +68,7 @@ body.hide-work-controls #panel{display:none}
 </head>
 <body>
 <header>
-  <h1>UMBRAL 2.0 · Copia / Armando Frezze Durand</h1>
+  <h1>LIQUIDO 01 / Armando Frezze Durand</h1>
   <div class="btns">
     <button class="p" id="up">Subir imagen</button>
     <button id="um">Subir máscara</button>
@@ -85,7 +85,7 @@ body.hide-work-controls #panel{display:none}
 <input type="file" id="filem" accept="image/*" hidden>
 <div id="mod"><div class="box"><h2>Elegí una cámara</h2><select id="camsel"></select><p id="cammsg"></p><div class="row"><button id="camcancel">Cancelar</button><button id="camok" class="p">Iniciar</button></div></div></div>
 <dialog id="studioPanel" aria-labelledby="studioTitle">
-<div class="input-heading"><div><small>ENTRADA INDEPENDIENTE</small><h2 id="studioTitle">UMBRAL 2.0 + LiDAR Studio</h2></div><button id="studioClose" aria-label="Cerrar entrada">×</button></div>
+<div class="input-heading"><div><small>ENTRADA INDEPENDIENTE</small><h2 id="studioTitle">LIQUIDO 01 + LiDAR Studio</h2></div><button id="studioClose" aria-label="Cerrar entrada">×</button></div>
 <p>El sensor y la calibración se controlan en LiDAR Studio. Esta obra recibe las posiciones de la mano.</p>
 <a id="openStudio" href="http://127.0.0.1:8767/" target="lidar-studio-calibrator" rel="noopener">Abrir LiDAR Studio ↗</a>
 <p><a id="openLocalWork" href="http://127.0.0.1:8767/projects/umbral-2.0-copia/" target="_blank" rel="noopener">Abrir esta copia en Studio local ↗</a></p>
@@ -97,10 +97,10 @@ body.hide-work-controls #panel{display:none}
 <label>Respuesta<select id="interactionMode"><option value="zones">Zonas de la superficie · 25 cm por defecto</option><option value="continuous">Seguir la mano continuamente</option></select></label>
 <label class="input-check"><input id="showInputPointers" type="checkbox" checked> Mostrar posición de las manos</label>
 <label class="input-check"><input id="showInputGrid" type="checkbox"> Mostrar grilla de zonas</label>
-<details><summary>Orientación de la obra</summary><p>Estos ajustes afectan sólo UMBRAL 2.0.</p><label class="input-check"><input id="swapXY" type="checkbox"> Intercambiar X / Y</label><label class="input-check"><input id="flipOutputX" type="checkbox"> Invertir horizontal</label><label class="input-check"><input id="flipOutputY" type="checkbox"> Invertir vertical</label></details>
+<details><summary>Orientación de la obra</summary><p>Estos ajustes afectan sólo LIQUIDO 01.</p><label class="input-check"><input id="swapXY" type="checkbox"> Intercambiar X / Y</label><label class="input-check"><input id="flipOutputX" type="checkbox"> Invertir horizontal</label><label class="input-check"><input id="flipOutputY" type="checkbox"> Invertir vertical</label></details>
 <p id="inputInstructions"></p><p>Para usar cámara, desactivá primero la entrada de manos. Tecla L: abrir este panel.</p>
 </dialog>
-<div id="dock"><div id="sig">UMBRAL 2.0 / Armando Frezze Durand</div>
+<div id="dock"><div id="sig">LIQUIDO 01 / Armando Frezze Durand</div>
 <div id="cfg"><label><span>Escala de la máscara<b id="msv"></b></span><input type="range" id="ms2" min="0.3" max="2" step="0.01" value="1"></label><label><span>Posición X<b id="mxv"></b></span><input type="range" id="mx2" min="-0.5" max="0.5" step="0.005" value="0"></label><label><span>Posición Y<b id="myv"></b></span><input type="range" id="my2" min="-0.5" max="0.5" step="0.005" value="0"></label><label class="chk"><input type="checkbox" id="vm2"> Ver máscara</label><label class="chk"><input type="checkbox" id="ptr2" checked> Puntero</label><label class="chk"><input type="checkbox" id="pv2" checked> Ver cámara</label><button id="cx" aria-label="Cerrar">✕</button></div></div>
 <button id="ex" aria-label="Salir"></button>
 <script>

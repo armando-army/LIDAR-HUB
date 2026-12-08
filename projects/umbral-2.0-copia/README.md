@@ -1,4 +1,4 @@
-# UMBRAL 2.0 · Copia
+# LIQUIDO 01
 
 Copia de la sesión de Chrome. Incluye el render naranja y azul de Franco sobre vidrio acanalado y su máscara frontal, con intensidad
 1,2, persistencia 0,985, radio 6, brillo 0,8, aberración 0,5 y gotas automáticas.
