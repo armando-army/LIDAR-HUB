@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#151418">
   <title>DITHER · LiDAR Hub</title>
-  <link rel="stylesheet" href="dither.css?v=15">
+  <link rel="stylesheet" href="dither.css?v=19">
   <script type="importmap">
     {"imports":{"react":"https://esm.sh/react@19.2.0","react-dom/client":"https://esm.sh/react-dom@19.2.0/client?external=react","ogl":"https://esm.sh/ogl@1.0.11"}}
   </script>
@@ -28,6 +28,7 @@
     <button type="button" id="playback" hidden>Pausar video</button>
     <button type="button" id="fullscreen" title="Pantalla completa · F">Pantalla completa · F</button>
     <button type="button" id="mapping" title="Mapping · M">Mapping · M</button>
+    <button type="button" id="outputsToggle" aria-expanded="false" aria-controls="outputsPanel">2 salidas</button>
     <button type="button" id="usbToggle" aria-controls="usbPanel" aria-expanded="false">Joystick USB</button>
     <button type="button" id="hide">Ocultar controles · H</button>
   </header>
@@ -81,7 +82,14 @@
     <p id="usbLearn" role="status" hidden></p>
     <button type="button" id="usbReset">Restablecer asignaciones</button>
   </section>
+  <section id="outputsPanel" hidden aria-label="Dos salidas independientes">
+    <h2>2 salidas sincronizadas</h2>
+    <p>La misma obra y el mismo joystick. Abrí cada ventana y arrastrala a su monitor. Usá F para pantalla completa y M para calibrar cada salida.</p>
+    <div class="usb-actions"><button type="button" data-output="1">Abrir salida 1</button><button type="button" data-output="2">Abrir salida 2</button></div>
+    <p id="outputsStatus" role="status">0 de 2 ventanas abiertas</p>
+    <button type="button" id="outputsClose">Cerrar las dos salidas</button>
+  </section>
   <script src="../../sdk/lidar-pointer.js"></script>
-  <script type="module" src="dither.mjs?v=18"></script>
+  <script type="module" src="dither.mjs?v=23"></script>
 </body>
 </html>

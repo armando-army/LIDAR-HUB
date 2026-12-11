@@ -86,3 +86,8 @@ button[aria-pressed="true"] { border-color: #bfb0ff; background: #443961; }
   pointer-events: none;
 }
 #usbAxes { font: 0.8rem ui-monospace, monospace; color: #ddd2ff; }
+
+#outputsPanel { position:fixed; z-index:3; inset:var(--settings-top, 4.6rem) auto auto 1rem; width:min(26rem,calc(100% - 2rem)); padding:.8rem; background:#151418ef; border:1px solid #ffffff30; border-radius:8px; }
+#outputsPanel h2 { margin:0; font-size:1rem; }
+.output-page #toolbar { z-index:5; }
+.output-page #status { z-index:6; }

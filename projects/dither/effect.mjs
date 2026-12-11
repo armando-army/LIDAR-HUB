@@ -385,6 +385,7 @@ const DitherVeil = ({
   src,
   video,
   projection,
+  outputs,
   redraw,
   joystick,
   wavesEnabled,
@@ -691,8 +692,10 @@ const DitherVeil = ({
       diffusedTexture.needsUpdate = true;
     };
 
+    let publishedAt = -Infinity;
     const frame = now => {
       raf = 0;
+      publishedAt = now;
       if (resizePending) {
         resizePending = false;
         applyLayout();
@@ -765,7 +768,7 @@ const DitherVeil = ({
         : 1;
       const cell = Math.max(minVideoCell, Math.round(s.pixelSize * renderer.dpr));
       if (video?.readyState >= 2) {
-        if (!videoCanNotify && video.currentTime !== lastVideoTime) {
+        if ((!videoCanNotify || outputs?.connected) && video.currentTime !== lastVideoTime) {
           lastVideoTime = video.currentTime;
           videoFrame++;
         }
@@ -826,7 +829,7 @@ const DitherVeil = ({
       const showWaves = Boolean(s.wavesEnabled && waves);
       if (showWaves) {
         const input = joystick.active ? joystick : wavesPointer;
-        const point = input && projection.inputPoint(input.x, input.y);
+        const point = input && projection.inputPoint(input.x, input.y, joystick.active);
         waves.draw(width, height, dt, point, wavesClick);
         wavesClick = null;
         wavesTexture.image = waves.canvas;
@@ -857,6 +860,7 @@ const DitherVeil = ({
       viewUniforms.uLayerMaskFollowsMedia.value = Boolean(video && layer?.primary === video);
       renderer.render({ scene: viewMesh });
       projection.render(canvas);
+      outputs?.publish(canvas);
 
       const busy =
         (showWaves && !reducedMotion) || pointer.inside || wanderOn || presence > 0.002 || bursts.length > 0 || now < trailUntil || (image && intro < 1) ||
@@ -865,6 +869,12 @@ const DitherVeil = ({
       if (busy && visible) raf = requestAnimationFrame(frame);
     };
 
+    const driveFromOutput = now => {
+      if (now - publishedAt < 1000 / 75) return;
+      if (raf) cancelAnimationFrame(raf);
+      frame(now);
+    };
+    outputs?.setDrive(driveFromOutput);
     const wake = () => {
       if (raf || !visible) return;
       last = performance.now();
@@ -906,9 +916,9 @@ const DitherVeil = ({
       };
       img.src = src;
     }
-    const updatePointer = (x, y, schedule = true) => {
+    const updatePointer = (x, y, schedule = true, fromJoystick = false) => {
       pointer.screen = {x, y};
-      const point = projection.inputPoint(x, y);
+      const point = projection.inputPoint(x, y, fromJoystick);
       if (!point) { pointer.inside = false; if (schedule) wake(); return false; }
       pointer.x = point.x * width;
       pointer.y = point.y * height;
@@ -919,7 +929,7 @@ const DitherVeil = ({
       return true;
     };
     const updateJoystick = (schedule = true) => {
-      cursor.hidden = !updatePointer(joystick.x, joystick.y, schedule);
+      cursor.hidden = !updatePointer(joystick.x, joystick.y, schedule, true);
       cursor.style.left = `${joystick.x * 100}%`;
       cursor.style.top = `${joystick.y * 100}%`;
     };
@@ -967,7 +977,7 @@ const DitherVeil = ({
       wake();
     };
     const onUsbWave = () => {
-      const point = projection.inputPoint(joystick.x, joystick.y);
+      const point = projection.inputPoint(joystick.x, joystick.y, true);
       if (!point) return;
       triggerWave(point.x * width, point.y * height);
       triggerWavesBackground(point);
@@ -1001,6 +1011,7 @@ const DitherVeil = ({
 
     return () => {
       cancelAnimationFrame(raf);
+      outputs?.setDrive(null);
       wakeRef.current = () => {};
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -1023,7 +1034,7 @@ const DitherVeil = ({
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
-  }, [src, video, projection, redraw, joystick]);
+  }, [src, video, projection, redraw, joystick, outputs]);
 
   return createElement("div", { ref: containerRef, className: `dither-veil ${className}`.trim(), style });
 };

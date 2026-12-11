@@ -1,5 +1,6 @@
-import { installGamepad } from './gamepad.mjs?v=14';
-import { installProjection } from './projection.mjs?v=7';
+import { installGamepad } from './gamepad.mjs?v=23';
+import { createTwoOutputs } from './two-outputs.mjs?v=23';
+import { installProjection } from './projection.mjs?v=23';
 
 const picture = document.querySelector('#picture');
 const status = document.querySelector('#status');
@@ -21,6 +22,7 @@ let pendingUpload;
 let pendingDefaults;
 const redraw = new EventTarget();
 const joystick = {x: 0.5, y: 0.5, active: false};
+const outputs = createTwoOutputs({ wake: () => redraw.dispatchEvent(new Event('redraw')) });
 let renderEffect = () => {};
 let maskMedia = null;
 let pendingMask;
@@ -181,9 +183,11 @@ document.querySelector('#resetMedia').onclick = resetPlacement;
 usbToggle.onclick = () => showUsb(usbPanel.hidden);
 document.querySelector('#usbClose').onclick = () => showUsb(false);
 const cancelUsbLearning = installGamepad({
+  readGamepads: outputs.readGamepads,
+  allowWhileMapping: () => outputs.connected,
   onMove({x, y}) {
-    const {clientWidth: width, clientHeight: height} = picture;
-    if (!width || !height) return;
+    const width = picture.clientWidth || window.innerWidth || 1;
+    const height = picture.clientHeight || window.innerHeight || 1;
     const unit = Math.min(width, height) / 100;
     joystick.x = Math.max(0, Math.min(1, joystick.x + x * unit / width));
     joystick.y = Math.max(0, Math.min(1, joystick.y + y * unit / height));
@@ -204,6 +208,7 @@ const cancelUsbLearning = installGamepad({
     renderEffect();
   }
 });
+outputs.setPoll(cancelUsbLearning.poll);
 toggle.addEventListener('click', () => showControls(controls.hidden));
 new ResizeObserver(() => {
   const bottom = toolbar.getBoundingClientRect().bottom;
@@ -211,11 +216,13 @@ new ResizeObserver(() => {
 }).observe(toolbar);
 
 const projection = installProjection({
+  sharedInput: () => outputs.connected,
   wake: () => redraw.dispatchEvent(new Event('redraw')),
   onMode: hide => {
     toolbar.hidden = hide;
     showControls(false);
     showUsb(false);
+    outputs.hidePanel();
   },
   onError: showStatus
 });
@@ -377,7 +384,7 @@ async function start() {
     const [{ createElement }, { createRoot }, { default: DitherVeil }] = await Promise.all([
       import('react'),
       import('react-dom/client'),
-      import('./effect.mjs?v=18')
+      import('./effect.mjs?v=23')
     ]);
     if (!document.createElement('canvas').getContext('webgl2')) {
       showStatus('DITHER necesita un navegador con WebGL 2 habilitado.');
@@ -387,7 +394,7 @@ async function start() {
       onUncaughtError: () => showStatus('No se pudo iniciar el efecto DITHER.')
     });
     renderEffect = () => root.render(createElement(DitherVeil, {
-      ...settings(), src: source, video, projection, redraw, joystick, maskMedia,
+      ...settings(), src: source, video, projection, redraw, joystick, maskMedia, outputs,
       maskInverted: invertMask.getAttribute('aria-pressed') === 'true',
       wavesEnabled: backgroundButton.getAttribute('aria-pressed') === 'true'
     }));

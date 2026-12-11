@@ -42,7 +42,7 @@ const activeInput = (binding, buttons, axes) => 'button' in binding
   ? Boolean(buttons[binding.button])
   : (axes[binding.axis] || 0) * binding.sign >= actionThreshold;
 
-export function installGamepad({onMove, onPause, onWave, onPattern}) {
+export function installGamepad({onMove, onPause, onWave, onPattern, readGamepads, allowWhileMapping=()=>false}) {
   const panel = byId('usbPanel');
   const list = byId('usbDevice');
   const enabled = byId('usbEnabled');
@@ -122,13 +122,16 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
     try { localStorage.setItem(key, JSON.stringify(profiles)); } catch {}
   }
 
-  function devices() {
+  function localDevices() {
     try { return Array.from(navigator.getGamepads?.() || []).filter(Boolean); }
     catch { return []; }
   }
+  function devices() {
+    return readGamepads ? readGamepads(localDevices) : localDevices();
+  }
 
-  function tick(now) {
-    requestAnimationFrame(tick);
+  function poll(now) {
+    if (now - last < 1000 / 90) return;
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     const pads = devices();
@@ -206,7 +209,7 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
       }
       return;
     }
-    if (!enabled.checked || byId('mapPanel')?.hidden === false) {
+    if (!enabled.checked || (byId('mapPanel')?.hidden === false && !allowWhileMapping())) {
       onPause();
       if (input) lastInput.textContent = `Entrada detectada: ${describesInput(input)}. Control en pausa.`;
       return;
@@ -233,6 +236,8 @@ export function installGamepad({onMove, onPause, onWave, onPattern}) {
   }
 
   refreshActions(defaults, false);
+  function tick(now) { poll(now); requestAnimationFrame(tick); }
   requestAnimationFrame(tick);
+  cancel.poll = poll;
   return cancel;
 }
